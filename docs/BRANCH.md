@@ -1,13 +1,5 @@
-# demo/13-final-reference
+# demo/00-happy-path
 
-Финальная ветка объединяет category-specific routing, bounded retry, raw deserialization DLT, stateful inbox,
-Provider idempotency, reconciliation, controlled replay, audit, owner/SLA и подтверждение business recovery.
+Baseline: valid `ORDER_CONFIRMED` is deserialized, validated, persisted, captured at Provider and marked COMPLETED.
 
-```bash
-make up
-make demo-13
-```
-
-Откройте Grafana dashboards 12 и 13, затем DLT Backoffice. Ожидается: transient failure retry-ится; permanent
-technical попадает в technical DLT; business rejection не смешивается с ним; partial side effect требует
-reconciliation; safe replay не создаёт второй capture; incident закрывается только после business completion.
+Run `make demo-00`; open dashboard 01. Expected: completion ≈ 100%, low lag, DLT ingress 0, unresolved 0.

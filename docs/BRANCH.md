@@ -1,5 +1,5 @@
-# demo/06-dlt-cemetery-business-gap
+# demo/07-error-classification
 
-No recovery action is taken. Kafka health looks good while unresolved incidents and oldest age increase.
+Routes transient, permanent technical, permanent business and partial side-effect failures to different policies.
 
-Run `make demo-06`; open dashboard 06. Expected: main lag 0 does not imply business completion.
+Run `make demo-07`; open dashboard 07. Expected: retry, technical DLT, rejection and reconciliation are separate.

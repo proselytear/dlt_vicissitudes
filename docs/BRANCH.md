@@ -1,6 +1,6 @@
-# demo/04-non-blocking-retry-ordering-tradeoff
+# demo/05-dlt-main-consumer-recovers
 
-Activates `@RetryableTopic`: main partition continues through retry topics, but completion order is no longer the
-source order.
+After bounded exhaustion `DeadLetterPublishingRecoverer` moves the record to technical DLT and main processing
+continues.
 
-Run `make demo-04`; open dashboards 03/04. Expected: main throughput recovers and out-of-order counter grows.
+Run `make demo-05`; open dashboard 05. Expected: main lag normalizes while DLT ingress grows.

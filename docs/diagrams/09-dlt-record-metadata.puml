@@ -1,0 +1,15 @@
+@startuml
+title 09 — Managed DLT record
+skinparam monochrome true
+object "raw payload" as P
+object "topic / partition / offset" as O
+object "exception / category" as E
+object "event / schema / versions" as C
+object "trace / first failure" as T
+object "owner / SLA / replay status" as S
+P --> S
+O --> S
+E --> S
+C --> S
+T --> S
+@enduml

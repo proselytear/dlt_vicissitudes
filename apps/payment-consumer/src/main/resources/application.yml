@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: payment-consumer
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: payment-consumer
+      auto-offset-reset: earliest
+    listener:
+      observation-enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/dlt_lab}
+    username: ${SPRING_DATASOURCE_USERNAME:dlt}
+    password: ${SPRING_DATASOURCE_PASSWORD:dlt}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  flyway:
+    enabled: true
+
+server:
+  port: 8081
+
+provider:
+  base-url: ${PROVIDER_URL:http://localhost:8083}
+
+demo:
+  stage: ${DEMO_STAGE:13}
+  retry-mode: ${DEMO_RETRY_MODE:blocking}
+  blocking-retries: ${DEMO_BLOCKING_RETRIES:2}
+  provider-idempotency: ${DEMO_PROVIDER_IDEMPOTENCY:true}
+  replay-max-attempts: ${DEMO_REPLAY_MAX_ATTEMPTS:3}
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  metrics:
+    tags:
+      service: payment-consumer
+      environment: local-demo
+    distribution:
+      percentiles-histogram:
+        payment.processing.duration: true
+        payment.completion.duration: true
+        payment.retry.duration: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: payment-consumer
+        environment: ${APP_ENVIRONMENT:local-demo}

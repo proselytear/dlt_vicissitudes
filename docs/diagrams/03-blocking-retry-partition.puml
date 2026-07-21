@@ -1,0 +1,10 @@
+@startuml
+title 03 — Poison pill blocks one partition
+skinparam monochrome true
+queue "partition 1" as P
+participant Consumer
+P -> Consumer: offset 120 (poison)
+Consumer -> Consumer: retry + seek 120
+note over P: offsets 121..150 wait\nlag grows
+P -[#gray,dashed]-> Consumer: offset 121 (valid, blocked)
+@enduml

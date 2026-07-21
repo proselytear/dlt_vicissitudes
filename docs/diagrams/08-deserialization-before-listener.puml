@@ -1,0 +1,12 @@
+@startuml
+title 08 — Failure before listener
+skinparam monochrome true
+queue Kafka
+participant ErrorHandlingDeserializer as EHD
+participant "@KafkaListener" as L
+queue "Technical DLT" as DLT
+Kafka -> EHD: raw bytes
+EHD -> EHD: JacksonJsonDeserializer fails
+EHD -[#red]> DLT: original bytes + exception metadata
+EHD -[#gray,dashed]x L: listener not invoked
+@enduml

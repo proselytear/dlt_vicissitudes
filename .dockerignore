@@ -1,0 +1,7 @@
+.git
+.gradle
+.gradle-user-home
+**/build
+.idea
+.env
+docs/diagrams/rendered

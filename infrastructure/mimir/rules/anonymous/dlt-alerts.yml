@@ -1,0 +1,86 @@
+groups:
+  - name: dlt-business-lifecycle
+    interval: 15s
+    rules:
+      - record: dlt:business_completion_ratio:5m
+        expr: sum(rate(business_events_completed_total[5m])) / clamp_min(sum(rate(business_events_received_total[5m])), 0.001)
+
+      - alert: DltOldestUnresolvedEventSlaExceeded
+        expr: max(dlt_incidents_sla_breached) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: At least one unresolved DLT incident exceeded its assigned SLA deadline
+
+      - alert: DltIngressSpikeWithHealthyMainLag
+        expr: sum(increase(dlt_ingress_total[5m])) > 0 and on() max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"}) < 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: DLT ingress grows while the main Kafka consumer lag looks healthy
+
+      - alert: BusinessCompletionRatioDropped
+        expr: dlt:business_completion_ratio:5m < 0.95 and on() sum(rate(business_events_received_total[5m])) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Fewer than 95 percent of received business events complete
+
+      - alert: PoisonPillBlockingPartition
+        expr: max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"}) > 0 and on() max(payment_partition_blocked_seconds) >= 2
+        for: 5s
+        labels:
+          severity: critical
+        annotations:
+          summary: A blocking retry is holding a partition while records remain behind the poison offset
+
+      - alert: RetryExhaustedSpike
+        expr: sum(increase(payment_retry_exhausted_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: Payment retries were exhausted
+
+      - alert: DeserializationFailureSpike
+        expr: sum(increase(kafka_deserialization_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: Kafka records failed before listener invocation
+
+      - alert: ReplayFailureDetected
+        expr: sum(increase(dlt_replay_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: Controlled DLT replay failed
+
+      - alert: ReplayLoopDetected
+        expr: sum(increase(dlt_replay_loop_detected_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: A replayed record returned to DLT
+
+      - alert: ProviderDuplicateCaptureDetected
+        expr: sum(increase(provider_duplicate_captures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: Provider observed a duplicate business side effect
+
+      - alert: DltIncidentWithoutOwner
+        expr: max(dlt_unresolved_records{owner_state="unassigned"}) > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: At least one unresolved DLT incident has no owner

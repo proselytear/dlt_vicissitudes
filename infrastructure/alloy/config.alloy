@@ -1,0 +1,179 @@
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = "http://mimir:9009/api/v1/push"
+  }
+}
+
+prometheus.scrape "spring_apps" {
+  targets = [
+    { "__address__" = "order-producer:8080",    "job" = "spring-apps", "service" = "order-producer",    "environment" = "local-demo" },
+    { "__address__" = "payment-consumer:8081",  "job" = "spring-apps", "service" = "payment-consumer",  "environment" = "local-demo" },
+    { "__address__" = "dlt-operations:8082",    "job" = "spring-apps", "service" = "dlt-operations",    "environment" = "local-demo" },
+    { "__address__" = "provider-simulator:8083", "job" = "spring-apps", "service" = "provider-simulator", "environment" = "local-demo" },
+  ]
+  metrics_path    = "/actuator/prometheus"
+  scrape_interval = "5s"
+  scrape_timeout  = "3s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "exporters" {
+  targets = [
+    { "__address__" = "kafka-exporter:9308",    "job" = "kafka-exporter",    "service" = "kafka" },
+    { "__address__" = "postgres-exporter:9187", "job" = "postgres-exporter", "service" = "postgres" },
+  ]
+  scrape_interval = "5s"
+  scrape_timeout  = "3s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "observability_backends" {
+  targets = [
+    { "__address__" = "mimir:9009",   "job" = "observability", "service" = "mimir" },
+    { "__address__" = "loki:3100",    "job" = "observability", "service" = "loki" },
+    { "__address__" = "tempo:3200",   "job" = "observability", "service" = "tempo" },
+    { "__address__" = "grafana:3000", "job" = "observability", "service" = "grafana" },
+  ]
+  scrape_interval = "15s"
+  scrape_timeout  = "5s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.exporter.self "alloy" {}
+
+prometheus.scrape "alloy_self" {
+  targets         = prometheus.exporter.self.alloy.targets
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "docker_logs" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "dlt-vicissitudes"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.docker_logs.rules
+  labels        = { "platform" = "docker", "environment" = "local-demo" }
+  forward_to    = [loki.process.structured.receiver]
+}
+
+loki.process "structured" {
+  stage.docker {}
+
+  stage.json {
+    expressions = {
+      level             = "level",
+      event             = "event",
+      event_id          = "eventId",
+      order_id          = "orderId",
+      event_type        = "eventType",
+      error_category    = "errorCategory",
+      delivery_attempt  = "deliveryAttempt",
+      topic             = "topic",
+      partition         = "partition",
+      offset            = "offset",
+      consumer_group    = "consumerGroup",
+      dlt_incident_id   = "dltIncidentId",
+      replay_id         = "replayId",
+      replay_attempt    = "replayAttempt",
+      provider_op_id    = "providerOperationId",
+      trace_id          = "traceId",
+      span_id           = "spanId",
+      exception         = "exception",
+    }
+    drop_malformed = false
+  }
+
+  stage.labels {
+    values = {
+      level          = "",
+      error_category = "",
+      event_type     = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      event_id         = "",
+      order_id         = "",
+      trace_id         = "",
+      span_id          = "",
+      replay_id        = "",
+      dlt_incident_id  = "",
+      provider_op_id   = "",
+      topic            = "",
+      partition        = "",
+      offset           = "",
+      consumer_group   = "",
+      delivery_attempt = "",
+      replay_attempt   = "",
+      exception        = "",
+      event             = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.receiver.otlp "apps" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.processor.batch.traces.input]
+  }
+}
+
+otelcol.processor.batch "traces" {
+  timeout             = "2s"
+  send_batch_size     = 1000
+  send_batch_max_size = 2000
+
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+
+    tls {
+      insecure             = true
+      insecure_skip_verify = true
+    }
+  }
+}

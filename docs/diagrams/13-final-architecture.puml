@@ -1,0 +1,26 @@
+@startuml
+title 13 — Reference architecture
+skinparam monochrome true
+start
+:receive raw record;
+:deserialize;
+if (valid payload?) then (yes)
+  :validate technical + business;
+  if (failure category?) then (transient)
+    :bounded retry / retry topic;
+  elseif (technical)
+    :technical DLT + raw payload;
+  elseif (business)
+    :business rejection workflow;
+  else (partial effect)
+    :reconciliation incident;
+  endif
+else (no)
+  :technical DLT before listener;
+endif
+:owner + SLA + observability;
+:dry-run + controlled replay;
+:inbox + provider idempotency + audit;
+:confirm business effect;
+stop
+@enduml

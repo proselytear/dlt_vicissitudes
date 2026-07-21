@@ -1,0 +1,328 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (partition) (kafka_consumergroup_lag{consumergroup=\"payment-consumer\",topic=\"order-events\"}) or vector(0)",
+          "legendFormat": "partition {{partition}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Lag by partition",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (partition) (kafka_consumergroup_current_offset{consumergroup=\"payment-consumer\",topic=\"order-events\"}) or vector(0)",
+          "legendFormat": "committed p{{partition}}",
+          "refId": "A"
+        },
+        {
+          "expr": "max by (partition) (kafka_topic_partition_current_offset{topic=\"order-events\"}) or vector(0)",
+          "legendFormat": "head p{{partition}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Committed offset versus partition head",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(payment_events_received_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "received",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(payment_events_completed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "completed",
+          "refId": "B"
+        },
+        {
+          "expr": "max(payment_processing_inflight) or vector(0)",
+          "legendFormat": "inflight",
+          "refId": "C"
+        }
+      ],
+      "title": "Throughput collapse and in-flight work",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "p95 processing",
+          "refId": "A"
+        },
+        {
+          "expr": "max(payment_partition_blocked_seconds) or vector(0)",
+          "legendFormat": "current partition block age",
+          "refId": "B"
+        }
+      ],
+      "title": "Processing duration and current partition block age",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(payment_out_of_order_detected_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "out-of-order detected",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (retry_mode) (rate(payment_retry_attempts_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "retry {{retry_mode}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Ordering cost when moving retry off the partition",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(payment_partition_blocking_events_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "records that started a partition block",
+          "refId": "A"
+        },
+        {
+          "expr": "max(payment_retry_inflight) or vector(0)",
+          "legendFormat": "retry sequences in flight",
+          "refId": "B"
+        }
+      ],
+      "title": "Poison record / blocking retry telemetry",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_min(max by (partition) (kafka_consumergroup_lag{consumergroup=\"payment-consumer\",topic=\"order-events\"}) - 1, 0) or vector(0)",
+          "legendFormat": "records behind poison on p{{partition}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Valid records waiting behind current offset",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "kafka",
+    "partition"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "04 Partition Blocking",
+  "uid": "dlt-04-partition",
+  "version": 1
+}

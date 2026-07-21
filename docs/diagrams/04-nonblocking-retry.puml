@@ -1,0 +1,16 @@
+@startuml
+title 04 — Non-blocking retry and ordering
+skinparam monochrome true
+queue Main
+queue "retry-1000" as R1
+queue "retry-5000" as R5
+participant Consumer
+Main -> Consumer: sequence 1
+Consumer -> R1: transient failure
+Main -> Consumer: sequence 2
+Main -> Consumer: sequence 3
+R1 -> Consumer: sequence 1 retry
+Consumer -> R5: still failing
+R5 -> Consumer: sequence 1 completes
+note over Consumer: throughput restored\ncompletion order changed
+@enduml

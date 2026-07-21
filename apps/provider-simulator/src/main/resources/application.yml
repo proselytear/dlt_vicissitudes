@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: provider-simulator
+
+server:
+  port: 8083
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  metrics:
+    tags:
+      service: provider-simulator
+      environment: local-demo
+    distribution:
+      percentiles-histogram:
+        provider.request.duration: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: provider-simulator
+        environment: ${APP_ENVIRONMENT:local-demo}

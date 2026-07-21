@@ -1,0 +1,542 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(business_events_received_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business received",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(business_events_completed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business completed",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(payment_events_failed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "processing failed",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(rate(business_events_rejected_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business rejected",
+          "refId": "D"
+        }
+      ],
+      "title": "Event RED — rate and errors",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "p99",
+          "refId": "C"
+        }
+      ],
+      "title": "Payment processing duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\"}[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{service}} HTTP",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(provider_requests_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "provider requests",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(provider_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "provider failures",
+          "refId": "C"
+        }
+      ],
+      "title": "HTTP and Provider RED",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (service) (process_cpu_usage{job=\"spring-apps\"}) or vector(0)",
+          "legendFormat": "{{service}} CPU",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (service) (jvm_memory_used_bytes{job=\"spring-apps\",area=\"heap\"}) or vector(0)",
+          "legendFormat": "{{service}} heap bytes",
+          "refId": "B"
+        },
+        {
+          "expr": "sum by (service) (jvm_threads_live_threads{job=\"spring-apps\"}) or vector(0)",
+          "legendFormat": "{{service}} threads",
+          "refId": "C"
+        }
+      ],
+      "title": "JVM utilization",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(hikaricp_connections_active) or vector(0)",
+          "legendFormat": "Hikari active",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(hikaricp_connections_idle) or vector(0)",
+          "legendFormat": "Hikari idle",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(hikaricp_connections_pending) or vector(0)",
+          "legendFormat": "Hikari pending",
+          "refId": "C"
+        },
+        {
+          "expr": "pg_stat_database_numbackends{datname=\"dlt_lab\"} or vector(0)",
+          "legendFormat": "PostgreSQL sessions",
+          "refId": "D"
+        }
+      ],
+      "title": "Database USE",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(kafka_consumergroup_lag{consumergroup=\"payment-consumer\"}) or vector(0)",
+          "legendFormat": "consumer lag",
+          "refId": "A"
+        },
+        {
+          "expr": "max(payment_processing_inflight) or vector(0)",
+          "legendFormat": "payment inflight",
+          "refId": "B"
+        },
+        {
+          "expr": "max(provider_inflight_requests) or vector(0)",
+          "legendFormat": "provider inflight",
+          "refId": "C"
+        },
+        {
+          "expr": "max(payment_retry_inflight) or vector(0)",
+          "legendFormat": "retry inflight",
+          "refId": "D"
+        }
+      ],
+      "title": "Kafka and Provider USE",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 24
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (service) (rate(jvm_gc_pause_seconds_sum{job=\"spring-apps\"}[$__rate_interval])) / clamp_min(sum by (service) (rate(jvm_gc_pause_seconds_count{job=\"spring-apps\"}[$__rate_interval])), 0.001)",
+          "legendFormat": "{{service}} mean pause",
+          "refId": "A"
+        }
+      ],
+      "title": "JVM GC pause duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (service,le) (rate(http_server_requests_seconds_bucket{service=~\"order-producer|dlt-operations\"}[$__rate_interval]))) or vector(0)",
+          "legendFormat": "{{service}} p95",
+          "refId": "A"
+        }
+      ],
+      "title": "Order / DLT Ops HTTP p95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\",status=~\"5..\"}[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{service}} 5xx",
+          "refId": "A"
+        }
+      ],
+      "title": "Order / DLT Ops HTTP errors",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(provider_request_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "provider p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(provider_request_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "provider p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(provider_request_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "provider p99",
+          "refId": "C"
+        }
+      ],
+      "title": "Provider request duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(payment_completion_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "first inbox → terminal p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_completion_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "first inbox → terminal p95",
+          "refId": "B"
+        }
+      ],
+      "title": "End-to-end payment completion",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "red",
+    "use"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "01 System Overview — RED / USE",
+  "uid": "dlt-01-system",
+  "version": 1
+}

@@ -1,0 +1,14 @@
+@startuml
+title 05 — Retry exhausted, main consumer recovers
+skinparam monochrome true
+queue "order-events" as Main
+participant Consumer
+queue "order-events-dlt" as DLT
+Main -> Consumer: failing record
+loop bounded attempts
+  Consumer -> Consumer: classify + backoff
+end
+Consumer -> DLT: raw/object + metadata
+Consumer -> Main: commit recovered offset
+Main -> Consumer: next record
+@enduml

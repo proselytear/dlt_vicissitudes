@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: dlt-operations
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: dlt-operations
+      auto-offset-reset: earliest
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/dlt_lab}
+    username: ${SPRING_DATASOURCE_USERNAME:dlt}
+    password: ${SPRING_DATASOURCE_PASSWORD:dlt}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  flyway:
+    enabled: true
+  thymeleaf:
+    cache: false
+
+server:
+  port: 8082
+
+provider:
+  base-url: ${PROVIDER_URL:http://localhost:8083}
+grafana:
+  public-url: ${GRAFANA_PUBLIC_URL:http://localhost:3000}
+dlt:
+  default-sla: ${DLT_DEFAULT_SLA:PT5M}
+  max-replay-attempts: ${DLT_MAX_REPLAY_ATTEMPTS:3}
+  replay-batch-limit: ${DLT_REPLAY_BATCH_LIMIT:20}
+  provider-idempotency-required: ${DLT_PROVIDER_IDEMPOTENCY_REQUIRED:true}
+  demo-stage: ${DEMO_STAGE:13}
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  metrics:
+    tags:
+      service: dlt-operations
+      environment: local-demo
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        dlt.header.bytes: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: dlt-operations
+        environment: ${APP_ENVIRONMENT:local-demo}

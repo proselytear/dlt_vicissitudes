@@ -1,0 +1,20 @@
+@startuml
+title 12 — Controlled replay
+skinparam monochrome true
+actor Operator
+participant "DLT Operations" as Ops
+database "Incidents / inbox" as DB
+participant Provider
+queue "order-events-replay" as Replay
+Operator -> Ops: dry-run(fixConfirmed)
+Ops -> DB: unresolved? state? lock? attempts?
+Ops -> Ops: payload/schema/staleness checks
+Ops -> Provider: idempotency enabled?
+Ops --> Operator: READY
+Operator -> Ops: replay
+Ops -> DB: acquire lock + audit
+Ops -> Replay: payload + replay headers
+Replay -> DB: business effect confirmed
+DB -> Ops: processed event
+Ops -> DB: resolve incident
+@enduml

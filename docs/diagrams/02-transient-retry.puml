@@ -1,0 +1,14 @@
+@startuml
+title 02 — Transient retry succeeds
+skinparam monochrome true
+participant Consumer
+participant Provider
+Consumer -> Provider: attempt 1
+Provider --> Consumer: timeout
+Consumer -> Consumer: bounded backoff
+Consumer -> Provider: attempt 2
+Provider --> Consumer: timeout
+Consumer -> Consumer: bounded backoff
+Consumer -> Provider: attempt 3
+Provider --> Consumer: CAPTURED
+@enduml

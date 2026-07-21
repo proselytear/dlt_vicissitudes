@@ -1,0 +1,15 @@
+@startuml
+title 07 — Error classification is routing policy
+skinparam monochrome true
+rectangle Failure
+diamond Classify
+queue Retry
+queue "Technical DLT" as TD
+queue "Business rejection" as BR
+queue "Reconciliation incident" as RI
+Failure --> Classify
+Classify --> Retry: transient
+Classify --> TD: permanent technical
+Classify --> BR: permanent business
+Classify --> RI: partial side effect
+@enduml

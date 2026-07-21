@@ -1,0 +1,12 @@
+@startuml
+title 11 — Replay loop
+skinparam monochrome true
+queue DLT
+queue Main
+participant Consumer
+DLT -> Main: replay attempt N
+Main -> Consumer: unchanged failure
+Consumer -> DLT: replay-id + attempt N
+DLT -> Main: naive replay N+1
+note over DLT,Main: hard demo ceiling prevents physical infinity
+@enduml

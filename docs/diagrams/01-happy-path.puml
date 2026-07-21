@@ -1,0 +1,18 @@
+@startuml
+title 01 — Happy path
+skinparam monochrome true
+actor Client
+participant "Order Producer" as OP
+queue "order-events" as K
+participant "Payment Consumer" as PC
+database PostgreSQL as DB
+participant "Provider API" as P
+Client -> OP: confirm order
+OP -> K: ORDER_CONFIRMED
+K -> PC: record
+PC -> PC: deserialize + validate
+PC -> DB: inbox PROCESSING\npayment CAPTURE_PENDING
+PC -> P: capture (Idempotency-Key)
+P --> PC: CAPTURED
+PC -> DB: payment + inbox COMPLETED
+@enduml

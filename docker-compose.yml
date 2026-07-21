@@ -1,0 +1,355 @@
+name: dlt-vicissitudes
+
+x-app-defaults: &app-defaults
+  restart: unless-stopped
+  env_file:
+    - ./demo-stage.env
+  environment: &app-environment
+    KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+    PROVIDER_URL: http://provider-simulator:8083
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  networks:
+    - dlt-demo
+
+services:
+  kafka:
+    image: apache/kafka:4.2.1
+    hostname: kafka
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks:
+      - dlt-demo
+
+  postgres:
+    image: postgres:18.4-alpine3.24
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: dlt_lab
+      POSTGRES_USER: dlt
+      POSTGRES_PASSWORD: dlt
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dlt -d dlt_lab"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - dlt-demo
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    restart: unless-stopped
+    command:
+      - --kafka.server=kafka:29092
+      - --topic.filter=.*
+      - --group.filter=.*
+    ports:
+      - "9308:9308"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9308/metrics | grep -q '^kafka_brokers 1'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dlt-demo
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.19.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://dlt:dlt@postgres:5432/dlt_lab?sslmode=disable
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9187/metrics | grep -q '^pg_up 1'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dlt-demo
+
+  mimir:
+    image: grafana/mimir:3.1.3
+    user: "0:0"
+    restart: unless-stopped
+    command:
+      - -target=all
+      - -config.file=/etc/mimir/mimir.yml
+    ports:
+      - "9009:9009"
+    volumes:
+      - ./infrastructure/mimir/mimir.yml:/etc/mimir/mimir.yml:ro
+      - ./infrastructure/mimir/rules:/etc/mimir/rules:ro
+      - mimir-data:/data
+    networks:
+      - dlt-demo
+
+  loki:
+    image: grafana/loki:3.7.3
+    user: "0:0"
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./infrastructure/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks:
+      - dlt-demo
+
+  tempo:
+    image: grafana/tempo:3.0.2
+    user: "0:0"
+    restart: unless-stopped
+    command:
+      - -target=all
+      - -config.file=/etc/tempo/tempo.yml
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./infrastructure/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    depends_on:
+      mimir:
+        condition: service_started
+    networks:
+      - dlt-demo
+
+  alloy:
+    image: grafana/alloy:v1.18.0
+    user: "0:0"
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./infrastructure/alloy/healthcheck.sh:/etc/alloy/healthcheck.sh:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      mimir:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/bin/bash", "/etc/alloy/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks:
+      - dlt-demo
+
+  provider-simulator:
+    <<: *app-defaults
+    build:
+      context: .
+      dockerfile: apps/provider-simulator/Dockerfile
+    ports:
+      - "8083:8083"
+    depends_on:
+      alloy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  order-producer:
+    <<: *app-defaults
+    build:
+      context: .
+      dockerfile: apps/order-producer/Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      alloy:
+        condition: service_healthy
+      provider-simulator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  payment-consumer:
+    <<: *app-defaults
+    build:
+      context: .
+      dockerfile: apps/payment-consumer/Dockerfile
+    environment:
+      <<: *app-environment
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dlt_lab
+      SPRING_DATASOURCE_USERNAME: dlt
+      SPRING_DATASOURCE_PASSWORD: dlt
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      order-producer:
+        condition: service_healthy
+      provider-simulator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  dlt-operations:
+    <<: *app-defaults
+    build:
+      context: .
+      dockerfile: apps/dlt-operations/Dockerfile
+    environment:
+      <<: *app-environment
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dlt_lab
+      SPRING_DATASOURCE_USERNAME: dlt
+      SPRING_DATASOURCE_PASSWORD: dlt
+      GRAFANA_PUBLIC_URL: http://localhost:3000
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      order-producer:
+        condition: service_healthy
+      provider-simulator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  grafana:
+    image: grafana/grafana:13.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_UNIFIED_ALERTING_ENABLED: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      alloy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q '\"database\"[[:space:]]*:[[:space:]]*\"ok\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks:
+      - dlt-demo
+
+  k6:
+    image: grafana/k6:2.1.0
+    profiles:
+      - load
+    working_dir: /scripts
+    volumes:
+      - ./load/k6:/scripts:ro
+    environment:
+      ORDER_PRODUCER_URL: http://order-producer:8080
+      PAYMENT_CONSUMER_URL: http://payment-consumer:8081
+      DLT_OPERATIONS_URL: http://dlt-operations:8082
+      PROVIDER_URL: http://provider-simulator:8083
+      K6_PROMETHEUS_RW_SERVER_URL: http://mimir:9009/api/v1/push
+      K6_PROMETHEUS_RW_TREND_STATS: p(50),p(95),p(99),min,max
+      K6_PROMETHEUS_RW_STALE_MARKERS: "true"
+    depends_on:
+      order-producer:
+        condition: service_healthy
+      payment-consumer:
+        condition: service_healthy
+      dlt-operations:
+        condition: service_healthy
+      provider-simulator:
+        condition: service_healthy
+      alloy:
+        condition: service_healthy
+    networks:
+      - dlt-demo
+
+networks:
+  dlt-demo:
+    name: dlt-vicissitudes
+    driver: bridge
+
+volumes:
+  kafka-data:
+  postgres-data:
+  mimir-data:
+  loki-data:
+  tempo-data:
+  alloy-data:
+  grafana-data:

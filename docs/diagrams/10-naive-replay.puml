@@ -1,0 +1,13 @@
+@startuml
+title 10 — Naive replay duplicates side effect
+skinparam monochrome true
+queue DLT
+queue "original topic" as Main
+participant Consumer
+participant Provider
+DLT -> Main: copy bytes
+Main -> Consumer: process again
+Consumer -> Provider: capture (idempotency off)
+Provider --> Consumer: capture #2
+note over Provider: same order, duplicate money movement
+@enduml

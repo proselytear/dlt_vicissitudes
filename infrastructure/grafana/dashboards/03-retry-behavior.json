@@ -1,0 +1,375 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (error_category,retry_mode,exception_family) (rate(payment_retry_attempts_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{error_category}} / {{retry_mode}} / {{exception_family}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Retry attempts by category and mode",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (error_category) (increase(payment_retry_exhausted_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{error_category}} exhausted",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(increase(payment_events_completed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "completed",
+          "refId": "B"
+        }
+      ],
+      "title": "Retry outcome",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (error_category,exception_family) (rate(payment_events_failed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{error_category}} / {{exception_family}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Failures by exception family",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "processing p95",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(payment_processing_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "processing p99",
+          "refId": "B"
+        }
+      ],
+      "title": "Retry cost visible in processing duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(provider_timeouts_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "provider timeouts",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(provider_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "provider failures",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(provider_idempotency_hits_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "idempotency hits",
+          "refId": "C"
+        }
+      ],
+      "title": "Downstream reason and protection",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(payment_retry_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "retry sequence p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_retry_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "retry sequence p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(payment_retry_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+          "legendFormat": "retry sequence p99",
+          "refId": "C"
+        }
+      ],
+      "title": "Retry duration — first failure to terminal outcome",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(payment_retry_topic_records_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "retry-topic deliveries",
+          "refId": "A"
+        },
+        {
+          "expr": "max(payment_retry_inflight) or vector(0)",
+          "legendFormat": "retry sequences in flight",
+          "refId": "B"
+        }
+      ],
+      "title": "Non-blocking retry-topic traffic",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (attempt_bucket) (increase(payment_retry_success_after_attempt_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "delivery attempt {{attempt_bucket}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Successful business completion by delivery-attempt bucket",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "retry"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "03 Retry Behavior",
+  "uid": "dlt-03-retry",
+  "version": 1
+}

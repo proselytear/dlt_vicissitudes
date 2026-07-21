@@ -1,0 +1,16 @@
+@startuml
+title 06 — Main healthy, business unresolved
+skinparam monochrome true
+rectangle "Kafka health" {
+  card "lag = 0" as L
+  card "throughput normal" as T
+}
+rectangle "Business health" {
+  card "DLT unresolved ↑" as U
+  card "oldest age ↑" as A
+  card "pending payment ↑" as PP
+}
+L -[hidden]-> U
+T -[hidden]-> A
+note bottom: Consumer recovery != business recovery
+@enduml

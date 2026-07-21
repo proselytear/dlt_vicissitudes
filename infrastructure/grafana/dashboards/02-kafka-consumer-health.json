@@ -1,0 +1,374 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_lag{consumergroup=~\"payment-consumer|dlt-operations\"}) or vector(0)",
+          "legendFormat": "{{consumergroup}} {{topic}} p{{partition}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Consumer lag by group / topic / partition",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_current_offset{consumergroup=~\"payment-consumer|dlt-operations\"}) or vector(0)",
+          "legendFormat": "{{consumergroup}} {{topic}} p{{partition}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Committed offsets",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(payment_events_received_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "received",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(payment_events_completed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "completed",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(payment_events_failed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "failed",
+          "refId": "C"
+        }
+      ],
+      "title": "Processing throughput",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (delivery_stage) (rate(payment_listener_attempts_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{delivery_stage}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(kafka_listener_not_invoked_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "not invoked",
+          "refId": "B"
+        }
+      ],
+      "title": "Listener delivery attempts",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "kafka_consumergroup_members{consumergroup=~\"payment-consumer|dlt-operations\"} or vector(0)",
+          "legendFormat": "{{consumergroup}} members",
+          "refId": "A"
+        },
+        {
+          "expr": "kafka_brokers or vector(0)",
+          "legendFormat": "brokers",
+          "refId": "B"
+        },
+        {
+          "expr": "up{job=\"kafka-exporter\"} or vector(0)",
+          "legendFormat": "exporter up",
+          "refId": "C"
+        }
+      ],
+      "title": "Consumer group and broker health",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(spring_kafka_listener_seconds_sum[$__rate_interval])) / clamp_min(sum(rate(spring_kafka_listener_seconds_count[$__rate_interval])), 0.001)",
+          "legendFormat": "mean listener duration",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(payment_events_failed_total[$__rate_interval])) / clamp_min(sum(rate(payment_events_received_total[$__rate_interval])), 0.001)",
+          "legendFormat": "listener error ratio",
+          "refId": "B"
+        }
+      ],
+      "title": "Listener duration and error ratio",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(kafka_consumer_coordinator_rebalance_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "successful rebalances",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(increase(kafka_consumer_coordinator_failed_rebalance_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "failed rebalances",
+          "refId": "B"
+        }
+      ],
+      "title": "Consumer rebalances in window",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(clamp_min(rate(kafka_topic_partition_current_offset{topic=~\"order-events.*|business-rejections|processing-incidents\"}[$__rate_interval]), 0)) or vector(0)",
+          "legendFormat": "broker produced records/s (offset delta)",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(kafka_consumer_fetch_manager_records_consumed_total{service=\"payment-consumer\"}[$__rate_interval])) or sum(clamp_min(rate(kafka_consumergroup_current_offset{consumergroup=\"payment-consumer\"}[$__rate_interval]), 0)) or vector(0)",
+          "legendFormat": "payment consumer records/s",
+          "refId": "B"
+        }
+      ],
+      "title": "Broker / consumer records per second",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "kafka"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "02 Kafka Consumer Health",
+  "uid": "dlt-02-kafka-health",
+  "version": 1
+}

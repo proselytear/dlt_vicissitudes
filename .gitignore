@@ -1,0 +1,11 @@
+.gradle/
+.gradle-user-home/
+**/build/
+.idea/
+*.iml
+.DS_Store
+.env
+*.log
+infrastructure/grafana/data/
+infrastructure/*/data/
+docs/diagrams/rendered/

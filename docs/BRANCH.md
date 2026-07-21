@@ -1,6 +1,5 @@
-# demo/01-transient-retry-success
+# demo/02-permanent-error-useless-retry
 
-Adds bounded blocking retry for transient Provider failures. The deterministic scenario returns two timeouts and
-succeeds on the third delivery.
+Intentionally misclassifies `NegativeAmountException` as retryable. The payload cannot improve while waiting.
 
-Run `make demo-01`; open dashboard 03. Expected: retry attempts grow, event completes, DLT remains 0.
+Run `make demo-02`; open dashboard 03. Expected: identical error repeats, duration/attempts grow, no completion.

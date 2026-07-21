@@ -1,6 +1,6 @@
-# demo/09-naive-replay-duplicate-side-effect
+# demo/10-replay-loop
 
-Provider idempotency is disabled and DLT Operations uses naive replay. A capture committed before an error is
-executed again.
+Replay metadata is present but mature eligibility guards are not active. An unchanged failure returns to the DLT;
+a physical ceiling of three attempts keeps the conference demo finite.
 
-Run `make demo-09`; open dashboard 09. Expected: provider capture count for one order becomes 2.
+Run `make demo-10`; open dashboard 10. Expected: loop/failure counters grow, incident remains unresolved.

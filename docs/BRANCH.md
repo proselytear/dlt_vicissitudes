@@ -1,6 +1,5 @@
-# demo/05-dlt-main-consumer-recovers
+# demo/06-dlt-cemetery-business-gap
 
-After bounded exhaustion `DeadLetterPublishingRecoverer` moves the record to technical DLT and main processing
-continues.
+No recovery action is taken. Kafka health looks good while unresolved incidents and oldest age increase.
 
-Run `make demo-05`; open dashboard 05. Expected: main lag normalizes while DLT ingress grows.
+Run `make demo-06`; open dashboard 06. Expected: main lag 0 does not imply business completion.

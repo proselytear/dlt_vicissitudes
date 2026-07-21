@@ -1,5 +1,6 @@
-# demo/03-blocking-retry-partition-lag
+# demo/04-non-blocking-retry-ordering-tradeoff
 
-Blocking retry keeps the consumer at the poison offset; valid records with the same key/partition wait behind it.
+Activates `@RetryableTopic`: main partition continues through retry topics, but completion order is no longer the
+source order.
 
-Run `make demo-03`; open dashboard 04. Expected: one partition lag grows and throughput falls.
+Run `make demo-04`; open dashboards 03/04. Expected: main throughput recovers and out-of-order counter grows.

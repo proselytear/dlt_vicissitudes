@@ -1,5 +1,6 @@
-# demo/07-error-classification
+# demo/08-deserialization-before-listener
 
-Routes transient, permanent technical, permanent business and partial side-effect failures to different policies.
+Uses `ErrorHandlingDeserializer` + Jackson 3 and a polymorphic DLT serializer. Broken bytes/unknown enum fail
+before listener and reach technical DLT intact.
 
-Run `make demo-07`; open dashboard 07. Expected: retry, technical DLT, rejection and reconciliation are separate.
+Run `make demo-08`; open dashboard 08 and payload endpoint.

@@ -1,6 +1,6 @@
-# demo/10-replay-loop
+# demo/11-safe-replay-inbox-idempotency
 
-Replay metadata is present but mature eligibility guards are not active. An unchanged failure returns to the DLT;
-a physical ceiling of three attempts keeps the conference demo finite.
+Activates payload/schema/staleness/business-state checks, stateful inbox, Provider idempotency, replay lock,
+rate limit, max attempts, dry-run and audit.
 
-Run `make demo-10`; open dashboard 10. Expected: loop/failure counters grow, incident remains unresolved.
+Run `make demo-11`; open dashboard 10. Expected: replay succeeds without a second capture.

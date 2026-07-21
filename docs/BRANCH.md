@@ -1,5 +1,6 @@
-# demo/00-happy-path
+# demo/01-transient-retry-success
 
-Baseline: valid `ORDER_CONFIRMED` is deserialized, validated, persisted, captured at Provider and marked COMPLETED.
+Adds bounded blocking retry for transient Provider failures. The deterministic scenario returns two timeouts and
+succeeds on the third delivery.
 
-Run `make demo-00`; open dashboard 01. Expected: completion ≈ 100%, low lag, DLT ingress 0, unresolved 0.
+Run `make demo-01`; open dashboard 03. Expected: retry attempts grow, event completes, DLT remains 0.

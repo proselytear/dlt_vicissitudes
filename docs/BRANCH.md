@@ -1,5 +1,5 @@
-# demo/02-permanent-error-useless-retry
+# demo/03-blocking-retry-partition-lag
 
-Intentionally misclassifies `NegativeAmountException` as retryable. The payload cannot improve while waiting.
+Blocking retry keeps the consumer at the poison offset; valid records with the same key/partition wait behind it.
 
-Run `make demo-02`; open dashboard 03. Expected: identical error repeats, duration/attempts grow, no completion.
+Run `make demo-03`; open dashboard 04. Expected: one partition lag grows and throughput falls.

@@ -1,6 +1,6 @@
-# demo/08-deserialization-before-listener
+# demo/09-naive-replay-duplicate-side-effect
 
-Uses `ErrorHandlingDeserializer` + Jackson 3 and a polymorphic DLT serializer. Broken bytes/unknown enum fail
-before listener and reach technical DLT intact.
+Provider idempotency is disabled and DLT Operations uses naive replay. A capture committed before an error is
+executed again.
 
-Run `make demo-08`; open dashboard 08 and payload endpoint.
+Run `make demo-09`; open dashboard 09. Expected: provider capture count for one order becomes 2.

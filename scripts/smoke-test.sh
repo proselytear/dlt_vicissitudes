@@ -158,9 +158,9 @@ jq -e '
     [.dashboard.panels[] | select(.type == "alertlist")] as $lists
     | ($lists | length) == 1
       and $lists[0].datasource.uid == "mimir"
-      and $lists[0].options.datasource == "mimir"
+      and $lists[0].options.datasource == "Mimir"
       and $lists[0].options.dashboardAlerts == false
-      and $lists[0].options.showAlertsWithZeroInstances == true
+      and $lists[0].options.showInactiveAlerts == true
 ' <<<"$alert_dashboard" >/dev/null || die 'Grafana alert overview contract is not provisioned'
 log 'Grafana provisioned all expected datasources and dashboards'
 

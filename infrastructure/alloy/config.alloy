@@ -104,7 +104,7 @@ loki.process "structured" {
       provider_op_id    = "providerOperationId",
       trace_id          = "traceId",
       span_id           = "spanId",
-      exception         = "exception",
+      exception         = "stack_trace",
     }
     drop_malformed = false
   }

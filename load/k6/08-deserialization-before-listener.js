@@ -53,7 +53,8 @@ export default function (data) {
         'two deserialization incidents persisted': (items) => items.length === 2,
         'exception metadata is present': (items) => items.every((item) =>
             item.exceptionClass.includes('DeserializationException')),
-        'raw payload is represented in incident API': (items) => items.every((item) => Boolean(item.rawPayload)),
+        'raw payload is not exposed in incident list': (items) => items.every((item) =>
+            !Object.prototype.hasOwnProperty.call(item, 'rawPayload')),
     });
     check(rawPayloads, {
         'broken bytes preserved verbatim': (payloads) => payloads.some((payload) => payload.includes('BROKEN')),

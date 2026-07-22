@@ -1,49 +1,61 @@
 # DLT Vicissitudes Lab
 
-Рабочий стенд доклада **«Превратности DLT: как топик ошибок становится кладбищем бизнес-событий»**.
-
+Исполняемый стенд доклада **«Превратности DLT: как топик ошибок становится кладбищем бизнес-событий»**.
 Спикер: Евгений Сулейманов, CTO ProzyTech.
 
 > DLT спасает consumer, но не завершает бизнес-процесс.
 
-Репозиторий воспроизводит путь от happy path и полезного retry до poison pill, ложной победы после DLT,
-duplicate side effect при replay и управляемого восстановления с owner, SLA, stateful inbox и provider
-idempotency. Это не обещание сквозного exactly-once: Kafka, PostgreSQL и внешний Provider API образуют разные
-границы атомарности.
+Стенд последовательно воспроизводит полезный retry, проблемное сообщение, блокировку партиции, ложную победу
+после DLT, повторный побочный эффект и управляемый replay. Kafka, PostgreSQL и внешний Provider API образуют
+разные границы атомарности, поэтому проект не обещает сквозное exactly-once. Успех доказывается сохранённым
+бизнес-состоянием и данными Provider, а не только offset-ом или Kafka ACK.
+
+## Требования
+
+Для полного цикла разработки нужны:
+
+- Docker Desktop/Engine с Compose v2 и локальным Unix-socket;
+- не менее 10 GiB RAM, доступной Docker;
+- Git, Make, Bash, curl, jq, Python 3 и `rg`;
+- JDK 25 для локальных Gradle-тестов;
+- ShellCheck для обязательного `REQUIRE_SHELLCHECK=1 make verify`.
+
+Docker нужен не только работающему стенду: его используют Testcontainers и k6. Все порты хоста привязаны к
+`127.0.0.1`.
 
 ## Быстрый старт
 
-Нужно: Docker с Compose v2, 10+ GiB свободной памяти и `make`. JDK 25 нужен только для локального `make build`
-или `make test`; Docker quick start собирает приложения внутри build-контейнеров.
-
 ```bash
+git switch demo/13-final-reference
 make up
 make smoke
 make demo-13
 ```
 
-`make up` собирает четыре Java-приложения и поднимает Kafka в KRaft mode, PostgreSQL, Alloy, Mimir,
-Loki, Tempo, Grafana, Kafka exporter и PostgreSQL exporter. Topics, Flyway schema, datasources и dashboards
-создаются автоматически.
-
-Основные URL:
+`make up` собирает четыре Java-приложения и запускает Kafka KRaft, PostgreSQL, Alloy, Mimir, Loki, Tempo,
+Grafana и exporters. Топики, Flyway V1–V6, источники данных, 13 дашбордов и 18 правил оповещения создаются
+автоматически.
 
 | Назначение | URL |
 |---|---|
 | Order Producer | <http://localhost:8080/api/demo/state> |
-| Payment Consumer health | <http://localhost:8081/actuator/health> |
+| Payment Consumer | <http://localhost:8081/api/payments/state> |
 | DLT Operations API | <http://localhost:8082/api/dlt/incidents> |
 | DLT Backoffice | <http://localhost:8082/dlt> |
 | Provider Simulator | <http://localhost:8083/api/admin/stats> |
 | Grafana | <http://localhost:3000> (`admin` / `admin`) |
 | Alloy | <http://localhost:12345> |
+| PostgreSQL debug port | `127.0.0.1:15432` → container `5432` |
 
 ## Демо-история
 
-Ветки `demo/00-happy-path` … `demo/13-final-reference` образуют линейную цепочку; tags `talk-step-00` …
-`talk-step-13` указывают на соответствующие шаги. Versioned-файл `demo-stage.env` активирует ровно тот режим,
-который объясняет ветка. Общий движок хранит все проверенные механизмы, поэтому ветки остаются пригодными для
-повторяемого live demo и не зависят от ручного редактирования Java-кода на сцене.
+`demo/00-happy-path` … `demo/13-final-reference` — поддерживаемые ветки. Общий движок содержит все проверенные
+механизмы, а версионируемый `demo-stage.env` выбирает наблюдаемое поведение этапа. После общих исправлений ветки
+содержат merge-коммиты и не обязаны оставаться линейной цепочкой коммитов.
+
+`talk-step-00` … `talk-step-13` — неизменяемые снимки первоначальной линейной истории для репетиции. Теги
+намеренно не двигаются вслед за исправлениями. `main` реализует этап 13 и должен содержать то же дерево файлов,
+что `demo/13-final-reference`, хотя идентификаторы коммитов могут различаться.
 
 ```bash
 git switch demo/05-dlt-main-consumer-recovers
@@ -51,21 +63,23 @@ make up
 make demo-05
 ```
 
-Для остальных этапов переключитесь на соответствующую ветку:
-
-```bash
-git switch demo/08-deserialization-before-listener && make up && make demo-08
-git switch demo/09-naive-replay-duplicate-side-effect && make up && make demo-09
-git switch demo/11-safe-replay-inbox-idempotency && make up && make demo-11
-git switch demo/12-dlt-incident-owner-sla && make up && make demo-12
-```
-
 После каждого `git switch` нужен `make up`: Compose перечитает versioned `demo-stage.env` и пересоздаст четыре
-app-контейнера. `run-demo.sh` также сверяет runtime stage и остановится с подсказкой вместо запуска неверного
-сценария на контейнерах предыдущей ветки.
+контейнера приложений. `make demo-XX` сверяет ветку Git и этап работающего стенда, очищает демонстрационные
+данные и запускает профильный k6-сценарий.
+
+| Этап | Смысл |
+|---:|---|
+| 00–02 | Штатный путь, полезный повтор временной ошибки, бесполезный повтор постоянной ошибки. |
+| 03–04 | Блокировка партиции и retry topics с нарушением порядка завершения. |
+| 05–06 | DLT освобождает consumer, но незавершённый бизнес накапливается. |
+| 07–08 | Маршрутизация по категориям и десериализация до listener. |
+| 09–10 | Повторный побочный эффект и replay loop. |
+| 11–12 | Безопасный replay, затем owner/SLA/backoffice. |
+| 13 | Финальная эталонная архитектура. |
 
 Полная карта: [docs/PRESENTATION_TRACEABILITY.md](docs/PRESENTATION_TRACEABILITY.md). Пошаговый текст для
-выступления: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+выступления: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). `scripts/create-demo-branches.sh` предназначен только
+для первоначального создания ссылок сопровождающим в чистом репозитории; он не обновляет существующие ветки.
 
 ## Компоненты
 
@@ -80,39 +94,82 @@ Order Producer :8080 → order-events → Payment Consumer :8081
 order-events-dlt → DLT Operations :8082 → owner/SLA/dry-run/controlled replay/audit
 ```
 
-Каждое приложение отдаёт `/actuator/prometheus`, пишет structured JSON logs и экспортирует OTLP traces в
-Alloy. В метриках нет `eventId`, `orderId`, exception message и других high-cardinality labels.
+Каждое приложение отдаёт `/actuator/prometheus`, пишет структурированные JSON-логи и экспортирует OTLP traces в
+Alloy. В метриках нет `eventId`, `orderId`, текста исключения и других меток высокой кардинальности.
 
-## Полезные команды
+## В каком порядке проверять изменения
+
+| Шаг | Команда | Зачем |
+|---:|---|---|
+| 1 | `./gradlew :apps:<module>:test --tests '<TestClass>'` | Быстро проверить изменённый контракт. |
+| 2 | `REQUIRE_SHELLCHECK=1 make verify` | Полный чистый набор Gradle-тестов без пропусков, контракты сопровождения, Bash/ShellCheck, Compose, запросы дашбордов, k6 и Markdown-ссылки. |
+| 3 | `make up` | Собрать реальные образы и поднять стенд выбранной ветки. |
+| 4 | `make smoke` | Проверить топики, Flyway V1–V6, схему, 13 дашбордов, 18 оповещений, метрики, штатный путь, логи, traces и exemplars. |
+| 5 | `make demo-XX` | Доказать семантику сбоя выбранного этапа. |
+| 6 | `make verify-all-branches VERIFY_ALL_ARGS='--confirm-destroy-demo-volumes'` | Проверить общее изменение на всех 14 демонстрационных ветках и `main` с чистого состояния. |
+
+Матрица обязательна после изменений общего Java-кода, инфраструктуры, миграций, метрик, оповещений или дашбордов.
+Она требует чистое рабочее дерево, все локальные демонстрационные ветки и локальный Unix-socket Docker.
+
+### Что очищают команды
+
+| Команда | Воздействие на данные |
+|---|---|
+| `make reset` | Очищает бизнес- и демонстрационные данные в работающих томах. |
+| `make seed` | По умолчанию сначала вызывает reset; `SEED_SKIP_RESET=true` сохраняет прежние данные. |
+| `make smoke` | Reset до и после проверки; `SMOKE_KEEP_DATA=true` отменяет только финальный reset. |
+| `make demo-XX` | Всегда очищает бизнес- и демонстрационные данные перед сценарием. |
+| Матрица всех веток | Безвозвратно удаляет тома Kafka, PostgreSQL, Mimir, Loki, Tempo, Alloy и Grafana перед каждым этапом и при финальной очистке. |
+
+Операционные команды:
 
 ```bash
-make test
 make ps
 make app-logs
-make reset
-make seed
-make render-diagrams
 make print-links
+make render-diagrams
 make down
 ```
 
-Для полной пересборки истории веток на чистом клоне используйте `scripts/create-demo-branches.sh`.
+Подробные правила и критерии готовности: [AGENTS.md](AGENTS.md).
+
+## Итоговые дашборды
+
+- System/Kafka: [01 System Overview](http://localhost:3000/d/dlt-01-system),
+  [02 Kafka Consumer Health](http://localhost:3000/d/dlt-02-kafka-health) и
+  [04 Partition Blocking](http://localhost:3000/d/dlt-04-partition).
+- Delivery/failure: [03 Retry Behavior](http://localhost:3000/d/dlt-03-retry),
+  [05 DLT False Victory](http://localhost:3000/d/dlt-05-false-victory),
+  [07 Classification](http://localhost:3000/d/dlt-07-classification) и
+  [08 Deserialization](http://localhost:3000/d/dlt-08-deserialization).
+- Business/recovery: [06 Business Gap](http://localhost:3000/d/dlt-06-business-gap),
+  [09 Provider Side Effects](http://localhost:3000/d/dlt-09-provider),
+  [10 Replay & Idempotency](http://localhost:3000/d/dlt-10-replay) и
+  [11 Incident SLA](http://localhost:3000/d/dlt-11-sla).
+- Финал: [12 Final Reference](http://localhost:3000/d/dlt-12-reference) и
+  [13 Trace/Log Correlation](http://localhost:3000/d/dlt-13-correlation).
+
+Состояние Kafka отвечает за механику доставки. Состояние бизнеса требует незакрытых инцидентов/возраста самого
+старого, эффекта Provider, owner/SLA и результата replay. Полный каталог панелей: [docs/DASHBOARDS.md](docs/DASHBOARDS.md).
 
 ## Доказательства, а не обещания
 
-- `broken-json` отправляет сырые некорректные bytes, обходя normal serializer.
-- `ErrorHandlingDeserializer` не вызывает listener и позволяет recoverer восстановить original bytes.
-- blocking retry имеет bounded budget; permanent business errors после классификации не retry-ятся.
+- `broken-json` отправляет исходные некорректные байты, обходя обычный serializer.
+- `ErrorHandlingDeserializer` не вызывает listener; исходные байты доступны отдельным payload endpoint и не
+  раскрываются в списке/карточке инцидента.
+- Блокирующий retry имеет ограниченный бюджет; постоянные бизнес-ошибки после классификации не повторяются.
 - non-blocking retry освобождает main partition и измеряет `payment_out_of_order_detected_total`.
 - DLT и business rejection — разные маршруты.
-- uncertain provider capture идёт в reconciliation, а не в blind retry.
-- naive replay при выключенной idempotency создаёт второй capture.
-- controlled replay проверяет payload/schema/staleness/business state/lock/attempt budget/owner/provider
-  idempotency, добавляет replay headers и ведёт audit.
-- incident закрывается только после появления подтверждённого `processed_events`, а не после Kafka send.
+- Неопределённый результат capture у Provider идёт на сверку, а не в слепой повтор.
+- Наивный replay при выключенной идемпотентности создаёт второй capture.
+- Управляемый replay проверяет payload/schema/возраст/бизнес-состояние/lock/лимит попыток/идемпотентность Provider,
+  а на этапе 12+ также owner; добавляет replay headers и ведёт аудит.
+- Инцидент закрывается только после появления подтверждённого `processed_events`, а не после отправки в Kafka.
 
 ## Документация
 
+- [Правила разработки и тестирования](AGENTS.md)
+- [Контекст решения и границы гарантий](CONTEXT.md)
 - [Контекст доклада](docs/TALK_CONTEXT.md)
 - [Архитектура](docs/ARCHITECTURE.md)
 - [Классификация ошибок](docs/ERROR_CLASSIFICATION.md)
@@ -123,5 +180,11 @@ make down
 - [Технологический стек](docs/TECH_STACK.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-Локальный стенд сознательно использует один Kafka broker и replication factor 1. Это conference lab для
-проверки failure semantics, а не production deployment topology.
+## Границы стенда
+
+Все демонстрационные и административные endpoints доступны без аутентификации и безопасны только благодаря
+loopback binding. Журнал Provider и карта идемпотентности находятся в памяти JVM; Kafka работает одним broker с
+RF=1; нет HA, TLS, ACL/RBAC, резервного копирования, внешнего Alertmanager и формальной политики хранения.
+Версии контейнеров закреплены тегами, а не digests. k6 проверяет семантику (`1 VU`, `1 iteration`), а не
+производительность. Полный список ограничений находится в
+[CONTEXT.md](CONTEXT.md#границы-решения).

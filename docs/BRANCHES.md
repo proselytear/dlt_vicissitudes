@@ -1,8 +1,9 @@
 # Demo branches
 
-Ветки линейны: следующая основана на предыдущей, commit активирует следующий `DEMO_STAGE`, меняет stage-specific
-retry/idempotency settings и заменяет `docs/BRANCH.md`. Общий engine — один и тот же протестированный superset;
-observable behavior выбирается versioned config, поэтому live switch не требует ручного patching.
+Первоначальная история была линейной и зафиксирована неизменяемыми тегами `talk-step-00` … `talk-step-13`.
+Поддерживаемые ветки `demo/*` после общего аудита содержат merge-коммиты с исправлениями и больше не обязаны
+образовывать линейную цепочку коммитов. Общий движок остаётся единым протестированным набором механизмов;
+наблюдаемое поведение выбирается версионируемым `demo-stage.env`, поэтому переключение ветки не требует ручного изменения Java-кода.
 
 | Шаг | Ветка | Новый наблюдаемый режим |
 |---:|---|---|
@@ -21,8 +22,12 @@ observable behavior выбирается versioned config, поэтому live s
 | 12 | `demo/12-dlt-incident-owner-sla` | owner/SLA/backoffice |
 | 13 | `demo/13-final-reference` | complete governed recovery architecture |
 
-`main` points at the same tree as stage 13. Tags `talk-step-NN` are immutable rehearsal anchors. Скрипт
-`scripts/create-demo-branches.sh` проверяет clean worktree и воспроизводимо создаёт commits/branches/tags.
+`main` должен содержать то же дерево файлов, что этап 13, хотя идентификатор коммита может отличаться. Теги
+`talk-step-NN` — неизменяемые снимки для репетиции и намеренно не перемещаются вслед за исправлениями.
+`scripts/create-demo-branches.sh` проверяет чистое рабочее дерево и предназначен только для первоначального
+создания ссылок сопровождающим; скрипт не обновляет уже существующие демонстрационные ветки, теги и ссылки удалённых веток.
 
-Stage 09/10 отключают provider idempotency requirement только для демонстрации failure mode; stage 11+
-включают его обратно. Stage 04 выбирает `DEMO_RETRY_MODE=non-blocking`; остальные — blocking.
+Этапы 09/10 отключают требование идемпотентности Provider только для демонстрации сбоя; этапы 11+ включают его
+обратно. Предохранители безопасного replay появляются на этапе 11, обязательный owner — на этапе 12+. Этап 04
+выбирает `DEMO_RETRY_MODE=non-blocking`; остальные — blocking. Только этап 03 использует восемь блокирующих
+повторов; на остальных блокирующих этапах выполняются две повторные попытки.

@@ -1,1 +1,204 @@
-{"annotations":{"list":[]},"editable":true,"graphTooltip":1,"links":[],"panels":[{"datasource":{"type":"tempo","uid":"tempo"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":10,"w":12,"x":0,"y":0},"id":1,"options":{"showHeader":true},"targets":[{"filters":[],"limit":20,"query":"{ status = error }","queryType":"traceql","refId":"A","tableType":"traces"}],"title":"Recent failed traces","type":"table"},{"datasource":{"type":"tempo","uid":"tempo"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":10,"w":12,"x":12,"y":0},"id":2,"options":{"showHeader":true},"targets":[{"filters":[],"limit":20,"query":"{ name = \"dlt.index\" || name = \"replay.apply\" }","queryType":"traceql","refId":"A","tableType":"traces"}],"title":"Recent DLT and replay traces","type":"table"},{"datasource":{"type":"loki","uid":"loki"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":10,"w":12,"x":0,"y":10},"id":3,"options":{"dedupStrategy":"none","enableLogDetails":true,"prettifyLogMessage":false,"showCommonLabels":false,"showLabels":false,"showTime":true,"sortOrder":"Descending","wrapLogMessage":true},"targets":[{"expr":"{environment=\"local-demo\",error_category=~\".+\"} | json","queryType":"range","refId":"A"}],"title":"Logs filtered by errorCategory — click TraceID","type":"logs"},{"datasource":{"type":"loki","uid":"loki"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":10,"w":12,"x":12,"y":10},"id":4,"options":{"dedupStrategy":"none","enableLogDetails":true,"prettifyLogMessage":false,"showCommonLabels":false,"showLabels":false,"showTime":true,"sortOrder":"Descending","wrapLogMessage":true},"targets":[{"expr":"{environment=\"local-demo\",service_name=~\"dlt-operations|payment-consumer\"} | json | traceId!=\"\"","queryType":"range","refId":"A"}],"title":"Incident / replay logs with trace links","type":"logs"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"ops"},"overrides":[]},"gridPos":{"h":8,"w":24,"x":0,"y":20},"id":5,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum by (service,span_name) (rate(traces_spanmetrics_calls_total[$__rate_interval])) or vector(0)","legendFormat":"{{service}} / {{span_name}}","refId":"A"}],"title":"Span rate with exemplar links to Tempo","type":"timeseries"}],"refresh":"5s","schemaVersion":42,"tags":["dlt-demo","traces","logs"],"templating":{"list":[]},"time":{"from":"now-30m","to":"now"},"timepicker":{},"timezone":"browser","title":"13 Trace / Log Correlation","uid":"dlt-13-correlation","version":1}
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "filters": [],
+          "limit": 20,
+          "query": "{ status = error }",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "title": "Recent failed traces",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "filters": [],
+          "limit": 20,
+          "query": "{ name = \"dlt.index\" || name = \"replay.apply\" }",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "title": "Recent DLT and replay traces",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "id": 3,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "expr": "{environment=\"local-demo\",error_category=~\".+\"} | json",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Logs filtered by errorCategory — click TraceID",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "id": 4,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "expr": "{environment=\"local-demo\",service_name=~\"dlt-operations|payment-consumer\"} |~ \"\\\"(dltIncidentId|replayId)\\\"\" | json | traceId!=\"\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Incident / replay logs with trace links",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (service,span_name,le) (rate(traces_spanmetrics_latency_bucket{span_name!~\".*actuator.*|task .*\"}[$__rate_interval])))",
+          "legendFormat": "{{service}} / {{span_name}} p95",
+          "refId": "A"
+        }
+      ],
+      "title": "Span latency p95 with exemplar links to Tempo",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "traces",
+    "logs"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "13 Trace / Log Correlation",
+  "uid": "dlt-13-correlation",
+  "version": 1
+}

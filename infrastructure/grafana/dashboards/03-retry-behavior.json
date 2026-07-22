@@ -37,12 +37,12 @@
       },
       "targets": [
         {
-          "expr": "sum by (error_category,retry_mode,exception_family) (rate(payment_retry_attempts_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{error_category}} / {{retry_mode}} / {{exception_family}}",
+          "expr": "sum by (error_category,configured_retry_mode,exception_family) (rate(payment_processing_failed_attempts_total[$__rate_interval]))",
+          "legendFormat": "{{error_category}} / {{configured_retry_mode}} / {{exception_family}}",
           "refId": "A"
         }
       ],
-      "title": "Retry attempts by category and mode",
+      "title": "Failed processing attempts by category and configured retry mode",
       "type": "timeseries"
     },
     {
@@ -52,7 +52,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -76,7 +76,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (error_category) (increase(payment_retry_exhausted_total[$__rate_interval])) or vector(0)",
+          "expr": "sum by (error_category) (increase(payment_retry_exhausted_total[$__rate_interval]))",
           "legendFormat": "{{error_category}} exhausted",
           "refId": "A"
         },
@@ -84,9 +84,14 @@
           "expr": "sum(increase(payment_events_completed_total[$__rate_interval])) or vector(0)",
           "legendFormat": "completed",
           "refId": "B"
+        },
+        {
+          "expr": "sum by (error_category) (increase(payment_recovery_immediate_total[$__rate_interval]))",
+          "legendFormat": "{{error_category}} immediate recovery",
+          "refId": "C"
         }
       ],
-      "title": "Retry outcome",
+      "title": "Retry exhaustion vs immediate recovery",
       "type": "timeseries"
     },
     {
@@ -120,7 +125,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (error_category,exception_family) (rate(payment_events_failed_total[$__rate_interval])) or vector(0)",
+          "expr": "sum by (error_category,exception_family) (rate(payment_events_failed_total[$__rate_interval]))",
           "legendFormat": "{{error_category}} / {{exception_family}}",
           "refId": "A"
         }
@@ -169,7 +174,7 @@
           "refId": "B"
         }
       ],
-      "title": "Retry cost visible in processing duration",
+      "title": "Single-delivery processing duration",
       "type": "timeseries"
     },
     {
@@ -277,7 +282,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -311,7 +316,7 @@
           "refId": "B"
         }
       ],
-      "title": "Non-blocking retry-topic traffic",
+      "title": "Retry-topic deliveries in rolling interval and current in-flight",
       "type": "timeseries"
     },
     {
@@ -321,7 +326,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -345,7 +350,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (attempt_bucket) (increase(payment_retry_success_after_attempt_total[$__rate_interval])) or vector(0)",
+          "expr": "sum by (attempt_bucket) (increase(payment_retry_success_after_attempt_total[$__rate_interval]))",
           "legendFormat": "delivery attempt {{attempt_bucket}}",
           "refId": "A"
         }
@@ -364,7 +369,7 @@
     "list": []
   },
   "time": {
-    "from": "now-30m",
+    "from": "now-5m",
     "to": "now"
   },
   "timepicker": {},

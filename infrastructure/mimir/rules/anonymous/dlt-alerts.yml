@@ -3,7 +3,7 @@ groups:
     interval: 15s
     rules:
       - record: dlt:business_completion_ratio:5m
-        expr: sum(rate(business_events_completed_total[5m])) / clamp_min(sum(rate(business_events_received_total[5m])), 0.001)
+        expr: clamp_max(sum(rate(business_events_completed_total[5m])) / clamp_min(sum(rate(business_events_received_total[5m])), 0.001), 1)
 
       - alert: DltOldestUnresolvedEventSlaExceeded
         expr: max(dlt_incidents_sla_breached) > 0
@@ -14,7 +14,7 @@ groups:
           summary: At least one unresolved DLT incident exceeded its assigned SLA deadline
 
       - alert: DltIngressSpikeWithHealthyMainLag
-        expr: sum(increase(dlt_ingress_total[5m])) > 0 and on() max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"}) < 1
+        expr: sum(increase(dlt_ingress_total[5m])) > 0 and on() max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"} >= 0) < 1 and on() up{job="kafka-exporter"} == 1
         for: 30s
         labels:
           severity: warning
@@ -30,7 +30,7 @@ groups:
           summary: Fewer than 95 percent of received business events complete
 
       - alert: PoisonPillBlockingPartition
-        expr: max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"}) > 0 and on() max(payment_partition_blocked_seconds) >= 2
+        expr: max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"} >= 0) > 0 and on() max(payment_partition_blocked_seconds) >= 2 and on() up{job="kafka-exporter"} == 1
         for: 5s
         labels:
           severity: critical
@@ -61,6 +61,54 @@ groups:
         annotations:
           summary: Controlled DLT replay failed
 
+      - alert: ReplayPublishAuditFailureDetected
+        expr: sum(increase(dlt_replay_audit_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: Kafka acknowledged a replay publish but its database audit transition failed; reconcile before retrying
+
+      - alert: DltPublishFailureDetected
+        expr: sum(increase(dlt_publish_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: A failed record could not be published to DLT; the recovery path is broken
+
+      - alert: DltIndexerQuarantineIngressDetected
+        expr: sum(clamp_min(increase(kafka_topic_partition_current_offset{topic="dlt-indexer-quarantine"}[5m]), 0)) > 0 and on() up{job="kafka-exporter"} == 1
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: A record that the DLT indexer could not persist was appended to its durable quarantine
+
+      - alert: DltIndexerQuarantinePublishFailureDetected
+        expr: sum(increase(dlt_index_quarantine_publish_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: The DLT indexer could not publish a failed record to its durable quarantine
+
+      - alert: BusinessRejectionPublishFailureDetected
+        expr: sum(increase(business_rejection_publish_failures_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: A permanent business rejection Kafka send failed before publication was confirmed
+
+      - alert: BusinessRejectionPublishStateUncertainDetected
+        expr: sum(increase(business_rejection_publish_state_uncertain_total[5m])) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: A business rejection reached Kafka but its published outbox transition was not persisted
+
       - alert: ReplayLoopDetected
         expr: sum(increase(dlt_replay_loop_detected_total[5m])) > 0
         for: 15s
@@ -84,3 +132,19 @@ groups:
           severity: warning
         annotations:
           summary: At least one unresolved DLT incident has no owner
+
+      - alert: DemoTelemetryTargetDown
+        expr: min(up{job=~"spring-apps|kafka-exporter|postgres-exporter|observability"}) < 1
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: At least one expected demo telemetry target is down
+
+      - alert: DemoTelemetryTargetMissing
+        expr: (((count(up{job="spring-apps"}) or vector(0)) < bool 4) + ((count(up{job="observability"}) or vector(0)) < bool 4) + ((count(up{job="kafka-exporter"}) or vector(0)) < bool 1) + ((count(up{job="postgres-exporter"}) or vector(0)) < bool 1)) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: One or more expected demo telemetry targets are absent from Mimir

@@ -1,1 +1,310 @@
-{"annotations":{"list":[]},"editable":true,"graphTooltip":1,"links":[],"panels":[{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":8,"x":0,"y":0},"id":1,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max by (owner_state) (dlt_unresolved_records) or vector(0)","legendFormat":"{{owner_state}}","refId":"A"}],"title":"DLT unresolved and no-owner incidents","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"s"},"overrides":[]},"gridPos":{"h":8,"w":8,"x":8,"y":0},"id":2,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max(dlt_oldest_unresolved_age_seconds) or vector(0)","legendFormat":"oldest age","refId":"A"}],"title":"Oldest unresolved age","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":8,"x":16,"y":0},"id":3,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max(orders_pending_payment) or vector(0)","legendFormat":"orders pending payment","refId":"A"},{"expr":"max(business_events_unresolved) or vector(0)","legendFormat":"business unresolved","refId":"B"}],"title":"Unfinished business effects","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"percentunit","min":0,"max":1},"overrides":[]},"gridPos":{"h":8,"w":12,"x":0,"y":8},"id":4,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum(rate(business_events_completed_total[$__rate_interval])) / clamp_min(sum(rate(business_events_received_total[$__rate_interval])), 0.001)","legendFormat":"completion ratio","refId":"A"}],"title":"Business completion ratio","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":12,"x":12,"y":8},"id":5,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max by (error_category) (dlt_incidents_by_category) or vector(0)","legendFormat":"{{error_category}}","refId":"A"}],"title":"Unresolved incidents by error category","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":12,"x":0,"y":16},"id":6,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max(dlt_incidents_sla_breached) or vector(0)","legendFormat":"SLA breached","refId":"A"},{"expr":"max(dlt_unresolved_records{owner_state=\"unassigned\"}) or vector(0)","legendFormat":"without owner","refId":"B"}],"title":"Operational ownership gap","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"ops"},"overrides":[]},"gridPos":{"h":8,"w":12,"x":12,"y":16},"id":7,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum by (error_category) (rate(dlt_published_total[$__rate_interval])) or vector(0)","legendFormat":"{{error_category}}","refId":"A"}],"title":"DLT records by classified category","type":"timeseries"}],"refresh":"5s","schemaVersion":42,"tags":["dlt-demo","business-gap"],"templating":{"list":[]},"time":{"from":"now-1h","to":"now"},"timepicker":{},"timezone":"browser","title":"06 DLT Cemetery / Business Gap","uid":"dlt-06-business-gap","version":1}
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(dlt_unresolved_records{owner_state=\"all\"}) or vector(0)",
+          "legendFormat": "total unresolved",
+          "refId": "A"
+        },
+        {
+          "expr": "max(dlt_unresolved_records{owner_state=\"unassigned\"}) or vector(0)",
+          "legendFormat": "unassigned subset",
+          "refId": "B"
+        }
+      ],
+      "title": "Total unresolved vs unassigned subset",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(dlt_oldest_unresolved_age_seconds) or vector(0)",
+          "legendFormat": "oldest age",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest unresolved age",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(orders_pending_payment) or vector(0)",
+          "legendFormat": "orders pending payment",
+          "refId": "A"
+        },
+        {
+          "expr": "max(payment_inbox_unresolved_records) or vector(0)",
+          "legendFormat": "payment inbox unresolved",
+          "refId": "B"
+        }
+      ],
+      "title": "Unfinished business effects",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_max(sum(rate(business_events_completed_total[$__rate_interval])) / clamp_min(sum(rate(business_events_received_total[$__rate_interval])), 0.001), 1)",
+          "legendFormat": "completion ratio",
+          "refId": "A"
+        }
+      ],
+      "title": "Business completion ratio",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (error_category) (dlt_incidents_by_category)",
+          "legendFormat": "{{error_category}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Unresolved incidents by error category",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(dlt_incidents_sla_breached) or vector(0)",
+          "legendFormat": "SLA breached",
+          "refId": "A"
+        },
+        {
+          "expr": "max(dlt_unresolved_records{owner_state=\"unassigned\"}) or vector(0)",
+          "legendFormat": "without owner",
+          "refId": "B"
+        }
+      ],
+      "title": "Operational ownership gap",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (error_category) (rate(dlt_published_total[$__rate_interval]))",
+          "legendFormat": "{{error_category}}",
+          "refId": "A"
+        }
+      ],
+      "title": "DLT records by classified category",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "business-gap"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "06 DLT Cemetery / Business Gap",
+  "uid": "dlt-06-business-gap",
+  "version": 1
+}

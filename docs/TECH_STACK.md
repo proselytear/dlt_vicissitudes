@@ -80,6 +80,8 @@ Testcontainers 2 uses the relocated classes
 | Loki | `grafana/loki:3.7.3` | Log backend; Promtail is removed from the 3.7 line |
 | Tempo | `grafana/tempo:3.0.2` | Latest 3.0 patch including its security rebuild |
 | k6 | `grafana/k6:2.1.0` | Current stable load generator |
+| Kafka exporter | `danielqsj/kafka-exporter:v1.9.0` | Consumer-group lag, offsets, partitions, and broker inventory |
+| PostgreSQL exporter | `prometheuscommunity/postgres-exporter:v0.19.1` | Database availability and session telemetry |
 
 The Dockerfiles deliberately require the repository root as build context:
 
@@ -125,6 +127,10 @@ write/query must carry `X-Scope-OrgID`. Loki and Tempo images are distroless and
 must not use in-container `curl`/`CMD-SHELL` health checks; probe them from
 Compose or another container. Alloy replaces Promtail.
 
+Application and demo settings are committed in `docker-compose.yml` and branch-specific `demo-stage.env`. The
+`.env.example` file contains only optional host-side script overrides; direct Bash invocations must explicitly
+source it. It does not override committed Compose service settings implicitly.
+
 ## Official sources
 
 - [Spring Boot 4.1 system requirements](https://docs.spring.io/spring-boot/system-requirements.html)
@@ -147,3 +153,5 @@ Compose or another container. Alloy replaces Promtail.
 - [Grafana Loki 3.7.3](https://github.com/grafana/loki/releases/tag/v3.7.3)
 - [Grafana Tempo 3.0 release notes](https://grafana.com/docs/tempo/latest/release-notes/v3-0/)
 - [Grafana k6 2.1.0](https://github.com/grafana/k6/releases/tag/v2.1.0)
+- [Kafka exporter 1.9.0](https://github.com/danielqsj/kafka_exporter/releases/tag/v1.9.0)
+- [PostgreSQL exporter 0.19.1](https://github.com/prometheus-community/postgres_exporter/releases/tag/v0.19.1)

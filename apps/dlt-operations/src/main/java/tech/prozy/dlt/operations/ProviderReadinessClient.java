@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClient;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -40,11 +41,19 @@ public class ProviderReadinessClient {
         if (captures == null) {
             throw new IllegalStateException("Provider returned no capture evidence");
         }
-        return Arrays.stream(captures)
+        List<ProviderCaptureEvidence> matching = Arrays.stream(captures)
                 .filter(capture -> eventId.equals(capture.eventId()) && orderId.equals(capture.orderId()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Provider has no capture matching event " + eventId + " and order " + orderId));
+                .toList();
+        if (matching.isEmpty()) {
+            throw new IllegalStateException(
+                    "Provider has no capture matching event " + eventId + " and order " + orderId);
+        }
+        if (matching.size() != 1) {
+            throw new IllegalStateException(
+                    "Provider has " + matching.size() + " captures for event " + eventId
+                            + " and order " + orderId + "; compensation is required");
+        }
+        return matching.getFirst();
     }
 
     private record CachedReadiness(boolean enabled, long expiresAtNanos) {

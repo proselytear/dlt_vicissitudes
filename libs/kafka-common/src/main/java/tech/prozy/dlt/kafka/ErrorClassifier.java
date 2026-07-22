@@ -7,6 +7,7 @@ import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.messaging.converter.MessageConversionException;
 import tech.prozy.dlt.kafka.exception.InvalidEventFormatException;
+import tech.prozy.dlt.kafka.exception.EventIdentityConflictException;
 import tech.prozy.dlt.kafka.exception.NegativeAmountException;
 import tech.prozy.dlt.kafka.exception.OrderAlreadyPaidException;
 import tech.prozy.dlt.kafka.exception.ProviderRateLimitException;
@@ -36,6 +37,7 @@ public final class ErrorClassifier {
         if (cause instanceof DeserializationException
                 || cause instanceof MessageConversionException
                 || cause instanceof UnsupportedSchemaVersionException
+                || cause instanceof EventIdentityConflictException
                 || cause instanceof InvalidEventFormatException) {
             return ErrorCategory.PERMANENT_TECHNICAL;
         }
@@ -72,6 +74,7 @@ public final class ErrorClassifier {
                 || failure instanceof DeserializationException
                 || failure instanceof MessageConversionException
                 || failure instanceof UnsupportedSchemaVersionException
+                || failure instanceof EventIdentityConflictException
                 || failure instanceof InvalidEventFormatException
                 || failure instanceof ProviderTimeoutException
                 || failure instanceof ProviderServiceUnavailableException

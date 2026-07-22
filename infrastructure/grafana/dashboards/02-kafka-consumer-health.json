@@ -35,7 +35,7 @@
       },
       "targets": [
         {
-          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_lag{consumergroup=~\"payment-consumer|dlt-operations\"}) or vector(0)",
+          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_lag{consumergroup=~\"payment-consumer|dlt-operations\"} >= 0)",
           "legendFormat": "{{consumergroup}} {{topic}} p{{partition}}",
           "refId": "A"
         }
@@ -72,7 +72,7 @@
       },
       "targets": [
         {
-          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_current_offset{consumergroup=~\"payment-consumer|dlt-operations\"}) or vector(0)",
+          "expr": "max by (consumergroup,topic,partition) (kafka_consumergroup_current_offset{consumergroup=~\"payment-consumer|dlt-operations\"} >= 0)",
           "legendFormat": "{{consumergroup}} {{topic}} p{{partition}}",
           "refId": "A"
         }
@@ -160,7 +160,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (delivery_stage) (rate(payment_listener_attempts_total[$__rate_interval])) or vector(0)",
+          "expr": "sum by (delivery_stage) (rate(payment_listener_attempts_total[$__rate_interval]))",
           "legendFormat": "{{delivery_stage}}",
           "refId": "A"
         },
@@ -202,17 +202,17 @@
       },
       "targets": [
         {
-          "expr": "kafka_consumergroup_members{consumergroup=~\"payment-consumer|dlt-operations\"} or vector(0)",
+          "expr": "kafka_consumergroup_members{consumergroup=~\"payment-consumer|dlt-operations\"}",
           "legendFormat": "{{consumergroup}} members",
           "refId": "A"
         },
         {
-          "expr": "kafka_brokers or vector(0)",
+          "expr": "kafka_brokers",
           "legendFormat": "brokers",
           "refId": "B"
         },
         {
-          "expr": "up{job=\"kafka-exporter\"} or vector(0)",
+          "expr": "up{job=\"kafka-exporter\"}",
           "legendFormat": "exporter up",
           "refId": "C"
         }
@@ -229,7 +229,32 @@
         "defaults": {
           "unit": "s"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "listener error ratio"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -251,7 +276,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(spring_kafka_listener_seconds_sum[$__rate_interval])) / clamp_min(sum(rate(spring_kafka_listener_seconds_count[$__rate_interval])), 0.001)",
+          "expr": "sum(rate(spring_kafka_listener_seconds_sum{service=\"payment-consumer\"}[$__rate_interval])) / clamp_min(sum(rate(spring_kafka_listener_seconds_count{service=\"payment-consumer\"}[$__rate_interval])), 0.001)",
           "legendFormat": "mean listener duration",
           "refId": "A"
         },
@@ -271,7 +296,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -305,7 +330,7 @@
           "refId": "B"
         }
       ],
-      "title": "Consumer rebalances in window",
+      "title": "Consumer rebalances in rolling interval",
       "type": "timeseries"
     },
     {
@@ -339,12 +364,12 @@
       },
       "targets": [
         {
-          "expr": "sum(clamp_min(rate(kafka_topic_partition_current_offset{topic=~\"order-events.*|business-rejections|processing-incidents\"}[$__rate_interval]), 0)) or vector(0)",
+          "expr": "sum(clamp_min(rate(kafka_topic_partition_current_offset{topic=~\"order-events.*|business-rejections|payment-processing-incidents\"}[$__rate_interval]), 0)) or vector(0)",
           "legendFormat": "broker produced records/s (offset delta)",
           "refId": "A"
         },
         {
-          "expr": "sum(rate(kafka_consumer_fetch_manager_records_consumed_total{service=\"payment-consumer\"}[$__rate_interval])) or sum(clamp_min(rate(kafka_consumergroup_current_offset{consumergroup=\"payment-consumer\"}[$__rate_interval]), 0)) or vector(0)",
+          "expr": "sum(rate(kafka_consumer_fetch_manager_records_consumed_total{service=\"payment-consumer\"}[$__rate_interval])) or vector(0)",
           "legendFormat": "payment consumer records/s",
           "refId": "B"
         }
@@ -363,7 +388,7 @@
     "list": []
   },
   "time": {
-    "from": "now-30m",
+    "from": "now-5m",
     "to": "now"
   },
   "timepicker": {},

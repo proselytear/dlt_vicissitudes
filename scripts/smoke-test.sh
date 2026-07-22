@@ -82,30 +82,16 @@ wait_for_rules_healthy() {
     started="$(date +%s)"
     while true; do
         response="$(curl -fsS --max-time 10 "$MIMIR_URL/prometheus/api/v1/rules" 2>/dev/null || true)"
-        if python3 - "$response" <<'PY' >/dev/null 2>&1
+        if python3 - "$response" \
+            "$PROJECT_ROOT/infrastructure/mimir/rules/anonymous/dlt-alerts.yml" <<'PY' >/dev/null 2>&1
 import json
+import re
 import sys
+from pathlib import Path
 
-expected = {
-    'BusinessCompletionRatioDropped',
-    'BusinessRejectionPublishFailureDetected',
-    'BusinessRejectionPublishStateUncertainDetected',
-    'DeserializationFailureSpike',
-    'DltIncidentWithoutOwner',
-    'DltIngressSpikeWithHealthyMainLag',
-    'DltIndexerQuarantineIngressDetected',
-    'DltIndexerQuarantinePublishFailureDetected',
-    'DltOldestUnresolvedEventSlaExceeded',
-    'DltPublishFailureDetected',
-    'DemoTelemetryTargetDown',
-    'DemoTelemetryTargetMissing',
-    'PoisonPillBlockingPartition',
-    'ProviderDuplicateCaptureDetected',
-    'ReplayFailureDetected',
-    'ReplayPublishAuditFailureDetected',
-    'ReplayLoopDetected',
-    'RetryExhaustedSpike',
-}
+rules_text = Path(sys.argv[2]).read_text(encoding='utf-8')
+expected = set(re.findall(r'^      - alert: ([A-Za-z][A-Za-z0-9]+)\s*$', rules_text, re.MULTILINE))
+assert expected
 payload = json.loads(sys.argv[1])
 assert payload.get('status') == 'success'
 rules = [rule for group in payload.get('data', {}).get('groups', []) for rule in group.get('rules', [])]
@@ -148,7 +134,7 @@ flyway_version="$(compose exec -T postgres psql -U dlt -d dlt_lab -Atc \
     "select version from flyway_schema_history where success order by installed_rank desc limit 1;")"
 [[ "$flyway_version" == '6' ]] || die "Expected Flyway schema version 6, got $flyway_version"
 
-log 'Checking Grafana datasources and all 13 dashboards'
+log 'Checking Grafana datasources and all 14 dashboards'
 datasources="$(curl -fsS --max-time 10 -u admin:admin "$GRAFANA_URL/api/datasources")"
 for datasource in mimir loki tempo; do
     jq -e --arg uid "$datasource" 'any(.[]; .uid == $uid)' <<<"$datasources" >/dev/null \
@@ -160,11 +146,22 @@ dashboard_uids=(
     dlt-01-system dlt-02-kafka-health dlt-03-retry dlt-04-partition dlt-05-false-victory
     dlt-06-business-gap dlt-07-classification dlt-08-deserialization dlt-09-provider dlt-10-replay
     dlt-11-sla dlt-12-reference dlt-13-correlation
+    dlt-14-alerts
 )
 for uid in "${dashboard_uids[@]}"; do
     jq -e --arg uid "$uid" 'any(.[]; .uid == $uid)' <<<"$dashboards" >/dev/null \
         || die "Grafana dashboard is missing: $uid"
 done
+alert_dashboard="$(curl -fsS --max-time 10 -u admin:admin \
+    "$GRAFANA_URL/api/dashboards/uid/dlt-14-alerts")"
+jq -e '
+    [.dashboard.panels[] | select(.type == "alertlist")] as $lists
+    | ($lists | length) == 1
+      and $lists[0].datasource.uid == "mimir"
+      and $lists[0].options.datasource == "mimir"
+      and $lists[0].options.dashboardAlerts == false
+      and $lists[0].options.showAlertsWithZeroInstances == true
+' <<<"$alert_dashboard" >/dev/null || die 'Grafana alert overview contract is not provisioned'
 log 'Grafana provisioned all expected datasources and dashboards'
 
 wait_for_rules_healthy 60

@@ -12,6 +12,10 @@ Spring Boot apps
 Alloy scrape interval — 5s. Mimir работает без multitenancy для local lab; write path `/api/v1/push`, query
 base `/prometheus`. Docker discovery читает json-file logs; `eventId`, `orderId`, trace/span/replay/incident IDs
 остаются JSON fields/structured metadata и не становятся Loki stream labels.
+Discovery обновляется каждые 5 секунд и до создания log tailer фильтруется по Compose project
+`dlt-vicissitudes`, поэтому Alloy не читает посторонние локальные контейнеры.
+Поле Logstash Encoder `stack_trace` копируется в Loki structured metadata `exception`; полный JSON log при этом
+остаётся исходным источником, а stack trace не превращается в высококардинальный stream label.
 
 Для Spring endpoints и observability backends включён `honor_labels`: application metric labels (`service`,
 `environment`) не переименовываются в `exported_service`/`exported_environment`, а generated `up` по-прежнему
@@ -20,6 +24,8 @@ base `/prometheus`. Docker discovery читает json-file logs; `eventId`, `or
 
 Custom spans: `order.publish`, `kafka.consume`, `event.validate`, `payment.inbox.acquire`, `payment.persist`,
 `provider.capture`, `dlt.index`, `replay.apply`. Spring Kafka/HTTP/JDBC instrumentation добавляет transport spans.
+Tempo ограничивает один trace attribute значением 8192 bytes: это сохраняет текущие `exception.stacktrace`, но
+оставляет конечную защиту памяти от произвольно больших attributes.
 Grafana provisioning связывает Mimir exemplars → Tempo и Loki traceId → Tempo.
 Tempo metrics-generator отправляет exemplars, а Mimir принимает их
 (`max_global_exemplars_per_user: 100000`). Exemplar — это ссылка от конкретной точки span-metric к trace;

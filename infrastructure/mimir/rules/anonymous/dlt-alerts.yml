@@ -5,146 +5,301 @@ groups:
       - record: dlt:business_completion_ratio:5m
         expr: clamp_max(sum(rate(business_events_completed_total[5m])) / clamp_min(sum(rate(business_events_received_total[5m])), 0.001), 1)
 
-      - alert: DltOldestUnresolvedEventSlaExceeded
+      - alert: DltIncidentSlaBreached
         expr: max(dlt_incidents_sla_breached) > 0
         for: 15s
         labels:
           severity: critical
+          component: dlt-operations
+          category: business-health
         annotations:
-          summary: At least one unresolved DLT incident exceeded its assigned SLA deadline
+          summary: At least one unresolved DLT incident exceeded its SLA deadline
+          description: "Unresolved incidents past their SLA deadline: {{ $value }}. Assign an owner and choose reconciliation, repair, or controlled replay."
+          dashboard_url: http://localhost:3000/d/dlt-11-sla
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltincidentslabreached
 
-      - alert: DltIngressSpikeWithHealthyMainLag
+      - alert: DltIngressDetectedWithHealthyMainLag
         expr: sum(increase(dlt_ingress_total[5m])) > 0 and on() max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"} >= 0) < 1 and on() up{job="kafka-exporter"} == 1
         for: 30s
         labels:
           severity: warning
+          component: dlt-operations
+          category: business-health
         annotations:
-          summary: DLT ingress grows while the main Kafka consumer lag looks healthy
+          summary: DLT ingress is present while the main Kafka consumer lag looks healthy
+          description: "New DLT incidents in the last five minutes: {{ $value }}. Healthy main lag does not prove business completion."
+          dashboard_url: http://localhost:3000/d/dlt-05-false-victory
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltingressdetectedwithhealthymainlag
 
       - alert: BusinessCompletionRatioDropped
-        expr: dlt:business_completion_ratio:5m < 0.95 and on() sum(rate(business_events_received_total[5m])) > 0
-        for: 30s
+        expr: dlt:business_completion_ratio:5m < 0.95 and on() sum(rate(business_events_received_total[5m])) > 0 and on() max(business_events_unresolved) > 0
+        for: 1m
         labels:
           severity: critical
+          component: business-lifecycle
+          category: business-health
         annotations:
-          summary: Fewer than 95 percent of received business events complete
+          summary: Fewer than 95 percent of received business events complete while backlog remains
+          description: "Five-minute completion ratio: {{ $value }}. Confirm the unresolved business identities before investigating Kafka transport alone."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=3
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#businesscompletionratiodropped
 
-      - alert: PoisonPillBlockingPartition
+      - alert: BlockingRetryWithConsumerLag
         expr: max(kafka_consumergroup_lag{consumergroup="payment-consumer",topic="order-events"} >= 0) > 0 and on() max(payment_partition_blocked_seconds) >= 2 and on() up{job="kafka-exporter"} == 1
         for: 5s
         labels:
           severity: critical
+          component: payment-consumer
+          category: delivery
         annotations:
-          summary: A blocking retry is holding a partition while records remain behind the poison offset
+          summary: Blocking retry is active while records remain behind the consumer
+          description: "Oldest active blocking retry age is {{ $value }} seconds. Inspect the partition panels before increasing retry attempts."
+          dashboard_url: http://localhost:3000/d/dlt-04-partition
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#blockingretrywithconsumerlag
 
-      - alert: RetryExhaustedSpike
-        expr: sum(increase(payment_retry_exhausted_total[5m])) > 0
+      - alert: RetryExhaustionDetected
+        expr: sum by (error_category) (increase(payment_retry_exhausted_total[5m])) > 0
         for: 15s
         labels:
           severity: warning
+          component: payment-consumer
+          category: delivery
         annotations:
           summary: Payment retries were exhausted
+          description: "Exhausted retries for error category {{ $labels.error_category }} in five minutes: {{ $value }}. Verify classification and the terminal route."
+          dashboard_url: http://localhost:3000/d/dlt-03-retry
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#retryexhaustiondetected
 
-      - alert: DeserializationFailureSpike
-        expr: sum(increase(kafka_deserialization_failures_total[5m])) > 0
+      - alert: DeserializationFailureDetected
+        expr: sum by (exception_family) (increase(kafka_deserialization_failures_total[5m])) > 0
         for: 15s
         labels:
           severity: warning
+          component: payment-consumer
+          category: delivery
         annotations:
           summary: Kafka records failed before listener invocation
+          description: "Deserialization failures for {{ $labels.exception_family }} in five minutes: {{ $value }}. Inspect raw-payload DLT evidence and schema compatibility."
+          dashboard_url: http://localhost:3000/d/dlt-08-deserialization
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#deserializationfailuredetected
 
       - alert: ReplayFailureDetected
         expr: sum(increase(dlt_replay_failures_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: dlt-operations
+          category: recovery
         annotations:
           summary: Controlled DLT replay failed
+          description: "Replay failures in five minutes: {{ $value }}. Keep the incident unresolved and require a new eligibility decision."
+          dashboard_url: http://localhost:3000/d/dlt-10-replay
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#replayfailuredetected
 
       - alert: ReplayPublishAuditFailureDetected
         expr: sum(increase(dlt_replay_audit_failures_total[5m])) > 0
         for: 15s
         labels:
-          severity: warning
+          severity: critical
+          component: dlt-operations
+          category: recovery
         annotations:
-          summary: Kafka acknowledged a replay publish but its database audit transition failed; reconcile before retrying
+          summary: Kafka acknowledged replay publication but its database audit transition failed
+          description: "Replay publish audit failures in five minutes: {{ $value }}. Reconcile Kafka, replay ID, and incident state before another publish."
+          dashboard_url: http://localhost:3000/d/dlt-10-replay
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#replaypublishauditfailuredetected
 
       - alert: DltPublishFailureDetected
         expr: sum(increase(dlt_publish_failures_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: payment-consumer
+          category: recovery
         annotations:
-          summary: A failed record could not be published to DLT; the recovery path is broken
+          summary: A failed record could not be published to DLT
+          description: "DLT publication failures in five minutes: {{ $value }}. The consumer recovery path is broken and offset progress may be unsafe."
+          dashboard_url: http://localhost:3000/d/dlt-11-sla
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltpublishfailuredetected
 
       - alert: DltIndexerQuarantineIngressDetected
-        expr: sum(clamp_min(increase(kafka_topic_partition_current_offset{topic="dlt-indexer-quarantine"}[5m]), 0)) > 0 and on() up{job="kafka-exporter"} == 1
+        expr: sum(clamp_min(delta(kafka_topic_partition_current_offset{topic="dlt-indexer-quarantine"}[5m]), 0)) > 0 and on() up{job="kafka-exporter"} == 1
         for: 15s
         labels:
           severity: critical
+          component: dlt-operations
+          category: recovery
         annotations:
-          summary: A record that the DLT indexer could not persist was appended to its durable quarantine
+          summary: DLT indexer appended an unpersisted record to its durable quarantine
+          description: "Positive quarantine topic-head delta in five minutes: {{ $value }}. Recover durable evidence before replaying or closing incidents."
+          dashboard_url: http://localhost:3000/d/dlt-11-sla
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltindexerquarantineingressdetected
 
       - alert: DltIndexerQuarantinePublishFailureDetected
         expr: sum(increase(dlt_index_quarantine_publish_failures_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: dlt-operations
+          category: recovery
         annotations:
-          summary: The DLT indexer could not publish a failed record to its durable quarantine
+          summary: DLT indexer could not publish a failed record to durable quarantine
+          description: "Quarantine publication failures in five minutes: {{ $value }}. Both primary indexing and durable fallback have failed."
+          dashboard_url: http://localhost:3000/d/dlt-11-sla
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltindexerquarantinepublishfailuredetected
 
       - alert: BusinessRejectionPublishFailureDetected
         expr: sum(increase(business_rejection_publish_failures_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: payment-consumer
+          category: recovery
         annotations:
-          summary: A permanent business rejection Kafka send failed before publication was confirmed
+          summary: Permanent business rejection publication failed before Kafka acknowledgement
+          description: "Business rejection send failures in five minutes: {{ $value }}. Keep the outbox row pending and inspect publisher retries."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=2
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#businessrejectionpublishfailuredetected
 
       - alert: BusinessRejectionPublishStateUncertainDetected
         expr: sum(increase(business_rejection_publish_state_uncertain_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: payment-consumer
+          category: recovery
         annotations:
-          summary: A business rejection reached Kafka but its published outbox transition was not persisted
+          summary: Business rejection reached Kafka but its published outbox transition was not persisted
+          description: "Uncertain business rejection transitions in five minutes: {{ $value }}. Reconcile Kafka evidence before republishing."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=2
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#businessrejectionpublishstateuncertaindetected
 
       - alert: ReplayLoopDetected
         expr: sum(increase(dlt_replay_loop_detected_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: dlt-operations
+          category: recovery
         annotations:
           summary: A replayed record returned to DLT
+          description: "Replay-loop detections in five minutes: {{ $value }}. Quarantine the incident and require a confirmed fix before another attempt."
+          dashboard_url: http://localhost:3000/d/dlt-10-replay
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#replayloopdetected
 
       - alert: ProviderDuplicateCaptureDetected
         expr: sum(increase(provider_duplicate_captures_total[5m])) > 0
         for: 15s
         labels:
           severity: critical
+          component: provider-simulator
+          category: business-safety
         annotations:
           summary: Provider observed a duplicate business side effect
+          description: "Duplicate captures in five minutes: {{ $value }}. Stop blind replay and reconcile provider operations by idempotency key."
+          dashboard_url: http://localhost:3000/d/dlt-09-provider
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#providerduplicatecapturedetected
 
       - alert: DltIncidentWithoutOwner
         expr: max(dlt_unresolved_records{owner_state="unassigned"}) > 0
         for: 30s
         labels:
           severity: warning
+          component: dlt-operations
+          category: ownership
         annotations:
           summary: At least one unresolved DLT incident has no owner
+          description: "Unassigned unresolved incidents: {{ $value }}. Assign an accountable team before the SLA expires."
+          dashboard_url: http://localhost:3000/d/dlt-11-sla
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#dltincidentwithoutowner
 
-      - alert: DemoTelemetryTargetDown
-        expr: min(up{job=~"spring-apps|kafka-exporter|postgres-exporter|observability"}) < 1
-        for: 15s
+      - alert: BusinessRejectionOutboxStuck
+        expr: max(business_rejection_outbox_pending) > 0
+        for: 2m
         labels:
           severity: critical
+          component: payment-consumer
+          category: business-health
         annotations:
-          summary: At least one expected demo telemetry target is down
+          summary: Business rejection outbox remains pending beyond its retry window
+          description: "Pending business rejection outbox rows: {{ $value }}. The normal publisher backoff is at most 60 seconds; inspect Kafka and publication state."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=2
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#businessrejectionoutboxstuck
 
-      - alert: DemoTelemetryTargetMissing
-        expr: (((count(up{job="spring-apps"}) or vector(0)) < bool 4) + ((count(up{job="observability"}) or vector(0)) < bool 4) + ((count(up{job="kafka-exporter"}) or vector(0)) < bool 1) + ((count(up{job="postgres-exporter"}) or vector(0)) < bool 1)) > 0
+      - alert: KafkaConsumerLagSustained
+        expr: max by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"payment-consumer|dlt-operations",topic=~"order-events|order-events-dlt|payment-processing-incidents"} >= 0) > 0 and on() up{job="kafka-exporter"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          component: kafka
+          category: delivery
+        annotations:
+          summary: Kafka consumer lag remains non-zero for a full minute
+          description: "Consumer {{ $labels.consumergroup }} on {{ $labels.topic }} has lag {{ $value }}. Distinguish capacity backlog from a blocked poison offset."
+          dashboard_url: http://localhost:3000/d/dlt-02-kafka-health
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#kafkaconsumerlagsustained
+
+      - alert: PaymentConsumerGroupMissing
+        expr: (max(kafka_consumergroup_members{consumergroup="payment-consumer"}) or vector(0)) < 1 and on() up{job="kafka-exporter"} == 1
+        for: 1m
+        labels:
+          severity: critical
+          component: kafka
+          category: platform
+        annotations:
+          summary: Payment consumer group has no active members
+          description: "Observed payment-consumer group members: {{ $value }}. Check application health, group registration, and rebalances."
+          dashboard_url: http://localhost:3000/d/dlt-02-kafka-health
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#paymentconsumergroupmissing
+
+      - alert: KafkaBrokerUnavailable
+        expr: (max(kafka_brokers) or vector(0)) < 1 and on() up{job="kafka-exporter"} == 1
         for: 30s
         labels:
           severity: critical
+          component: kafka
+          category: platform
+        annotations:
+          summary: Kafka exporter is reachable but no broker is available
+          description: "Available Kafka brokers: {{ $value }}. Restore the broker before interpreting downstream lag or delivery alerts."
+          dashboard_url: http://localhost:3000/d/dlt-02-kafka-health
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#kafkabrokerunavailable
+
+      - alert: PostgresUnavailable
+        expr: (max(pg_up) or vector(0)) < 1 and on() up{job="postgres-exporter"} == 1
+        for: 30s
+        labels:
+          severity: critical
+          component: postgres
+          category: platform
+        annotations:
+          summary: PostgreSQL exporter is reachable but the database is unavailable
+          description: "PostgreSQL availability gauge: {{ $value }}. Restore storage before replaying or republishing records."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=4
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#postgresunavailable
+
+      - alert: DemoTelemetryTargetDown
+        expr: min(up{job=~"spring-apps|kafka-exporter|postgres-exporter|observability|integrations/self"}) < 1
+        for: 15s
+        labels:
+          severity: critical
+          component: observability
+          category: telemetry
+        annotations:
+          summary: At least one expected demo telemetry target is down
+          description: "At least one discovered scrape target reports up=0. Inspect the service and Alloy scrape error before trusting absence of other alerts."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=4
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#demotelemetrytargetdown
+
+      - alert: DemoTelemetryTargetMissing
+        expr: (((count(up{job="spring-apps"}) or vector(0)) < bool 4) + ((count(up{job="observability"}) or vector(0)) < bool 4) + ((count(up{job="kafka-exporter"}) or vector(0)) < bool 1) + ((count(up{job="postgres-exporter"}) or vector(0)) < bool 1) + ((count(up{job="integrations/self"}) or vector(0)) < bool 1)) > 0
+        for: 30s
+        labels:
+          severity: critical
+          component: observability
+          category: telemetry
         annotations:
           summary: One or more expected demo telemetry targets are absent from Mimir
+          description: "Missing target checks failed: {{ $value }}. Expected four Spring apps, four observability backends, Kafka/PostgreSQL exporters, and Alloy self."
+          dashboard_url: http://localhost:3000/d/dlt-12-reference?viewPanel=4
+          runbook_url: https://github.com/proselytear/dlt_vicissitudes/blob/main/docs/ALERTS.md#demotelemetrytargetmissing

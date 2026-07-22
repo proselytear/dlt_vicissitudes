@@ -236,9 +236,11 @@ make demo-13
 ```
 
 - **Открыть:** dashboard **12 Final Reference Architecture** (`dlt-12-reference`), затем
-  **13 Trace / Log Correlation** (`dlt-13-correlation`) и DLT Backoffice.
+  **13 Trace / Log Correlation** (`dlt-13-correlation`), **14 Alert Overview** (`dlt-14-alerts`),
+  Grafana Alerting (`/alerting/list`) и DLT Backoffice.
 - **Панели:** **Business lifecycle routes and rejection outbox**, **Managed recovery states and safety**,
-  **Recent DLT and replay traces**, **Incident / replay logs with trace links**.
+  **Recent DLT and replay traces**, **Incident / replay logs with trace links**, **All Mimir alert rules**,
+  **Current active alert instances**.
 - **Сказать:** «Попадание в DLT — начало recovery process; финал наступает только после типизированного и
   подтверждённого business outcome».
 - **Ожидать:** пять разных inputs дают happy completion, отдельную business rejection, unresolved poison,

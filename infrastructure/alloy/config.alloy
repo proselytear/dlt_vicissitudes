@@ -50,11 +50,17 @@ prometheus.scrape "alloy_self" {
 }
 
 discovery.docker "containers" {
-  host = "unix:///var/run/docker.sock"
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=dlt-vicissitudes"]
+  }
 }
 
 discovery.relabel "docker_logs" {
-  targets = []
+  targets = discovery.docker.containers.targets
 
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
@@ -75,11 +81,10 @@ discovery.relabel "docker_logs" {
 }
 
 loki.source.docker "containers" {
-  host          = "unix:///var/run/docker.sock"
-  targets       = discovery.docker.containers.targets
-  relabel_rules = discovery.relabel.docker_logs.rules
-  labels        = { "platform" = "docker", "environment" = "local-demo" }
-  forward_to    = [loki.process.structured.receiver]
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.docker_logs.output
+  labels     = { "platform" = "docker", "environment" = "local-demo" }
+  forward_to = [loki.process.structured.receiver]
 }
 
 loki.process "structured" {

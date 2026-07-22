@@ -12,6 +12,8 @@ Spring Boot apps
 Alloy scrape interval — 5s. Mimir работает без multitenancy для local lab; write path `/api/v1/push`, query
 base `/prometheus`. Docker discovery читает json-file logs; `eventId`, `orderId`, trace/span/replay/incident IDs
 остаются JSON fields/structured metadata и не становятся Loki stream labels.
+Discovery обновляется каждые 5 секунд и до создания log tailer фильтруется по Compose project
+`dlt-vicissitudes`, поэтому Alloy не читает посторонние локальные контейнеры.
 Поле Logstash Encoder `stack_trace` копируется в Loki structured metadata `exception`; полный JSON log при этом
 остаётся исходным источником, а stack trace не превращается в высококардинальный stream label.
 

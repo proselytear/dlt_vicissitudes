@@ -5,6 +5,8 @@ import org.apache.kafka.common.header.Header;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.stereotype.Component;
+import tech.prozy.dlt.contracts.OrderConfirmedEvent;
+import tech.prozy.dlt.contracts.OrderConfirmedEventFingerprint;
 import tech.prozy.dlt.kafka.DltHeaders;
 import tech.prozy.dlt.kafka.ErrorCategory;
 import tools.jackson.databind.JsonNode;
@@ -26,6 +28,7 @@ public class DltHeaderNormalizer {
     }
 
     public NormalizedDltRecord normalize(ConsumerRecord<String, byte[]> record) {
+        Instant observedAt = Instant.now();
         byte[] payload = record.value() == null ? new byte[0] : record.value();
         JsonNode json = parse(payload).orElse(null);
         UUID eventId = uuid(json, "eventId").orElseGet(() -> uuidHeader(record, "event-id").orElse(null));
@@ -40,12 +43,13 @@ public class DltHeaderNormalizer {
         String originalTopic = firstText(record, KafkaHeaders.DLT_ORIGINAL_TOPIC,
                 KafkaHeaders.ORIGINAL_TOPIC).orElse(record.topic());
         int originalPartition = firstInt(record, KafkaHeaders.DLT_ORIGINAL_PARTITION,
-                KafkaHeaders.ORIGINAL_PARTITION).orElse(record.partition());
+                KafkaHeaders.ORIGINAL_PARTITION).filter(value -> value >= 0).orElse(record.partition());
         long originalOffset = firstLong(record, KafkaHeaders.DLT_ORIGINAL_OFFSET,
-                KafkaHeaders.ORIGINAL_OFFSET).orElse(record.offset());
+                KafkaHeaders.ORIGINAL_OFFSET).filter(value -> value >= 0).orElse(record.offset());
+        Instant recordTimestamp = record.timestamp() < 0 ? null : Instant.ofEpochMilli(record.timestamp());
         Instant originalTimestamp = firstInstant(record, KafkaHeaders.DLT_ORIGINAL_TIMESTAMP,
                 KafkaHeaders.ORIGINAL_TIMESTAMP, RetryTopicHeaders.DEFAULT_HEADER_ORIGINAL_TIMESTAMP)
-                .orElseGet(() -> record.timestamp() < 0 ? null : Instant.ofEpochMilli(record.timestamp()));
+                .orElse(recordTimestamp);
         Integer deliveryAttempt = firstInt(record, KafkaHeaders.DELIVERY_ATTEMPT,
                 RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS).filter(attempt -> attempt > 0).orElse(null);
         String exceptionClass = firstText(record, KafkaHeaders.DLT_EXCEPTION_FQCN,
@@ -63,17 +67,17 @@ public class DltHeaderNormalizer {
                         .orElse(exceptionClass)));
         Instant firstFailure = firstText(record, DltHeaders.FIRST_FAILURE_AT)
                 .flatMap(this::instant)
-                .orElse(Instant.now());
+                .filter(value -> !value.isAfter(observedAt))
+                .orElseGet(() -> recordTimestamp != null && !recordTimestamp.isAfter(observedAt)
+                        ? recordTimestamp : observedAt);
         UUID replayId = firstText(record, DltHeaders.REPLAY_ID).flatMap(this::uuid).orElse(null);
         int replayAttempt = firstInt(record, DltHeaders.REPLAY_ATTEMPT).orElse(0);
-        if (replayId != null) {
-            category = ErrorCategory.REPLAY_FAILURE;
-        }
 
         return new NormalizedDltRecord(
                 eventId,
                 orderId,
                 eventType,
+                record.key(),
                 originalTopic,
                 originalPartition,
                 originalOffset,
@@ -87,6 +91,7 @@ public class DltHeaderNormalizer {
                 exceptionStacktrace,
                 category,
                 payload,
+                fingerprint(payload),
                 firstFailure,
                 firstText(record, DltHeaders.PRODUCER_SERVICE, "producer-service").orElse("order-producer"),
                 firstText(record, DltHeaders.PRODUCER_VERSION, "producer-version").orElse("unknown"),
@@ -105,6 +110,15 @@ public class DltHeaderNormalizer {
             return Optional.of(objectMapper.readTree(payload));
         } catch (Exception ignored) {
             return Optional.empty();
+        }
+    }
+
+    private String fingerprint(byte[] payload) {
+        try {
+            return OrderConfirmedEventFingerprint.of(
+                    objectMapper.readValue(payload, OrderConfirmedEvent.class));
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -174,6 +188,7 @@ public class DltHeaderNormalizer {
                 "ProviderRateLimitException",
                 "SQLTransientException",
                 "CannotAcquireLockException",
+                "StaleInboxLeaseException",
                 "CannotGetJdbcConnectionException",
                 "TransientDataAccessException",
                 "QueryTimeoutException",

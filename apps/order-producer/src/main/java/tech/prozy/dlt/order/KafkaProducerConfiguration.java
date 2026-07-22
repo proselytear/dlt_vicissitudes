@@ -34,7 +34,8 @@ public class KafkaProducerConfiguration {
                 topic(Topics.ORDER_EVENTS_DLT, 3),
                 topic(Topics.ORDER_EVENTS_REPLAY, 3),
                 topic(Topics.BUSINESS_REJECTIONS, 3),
-                topic(Topics.PROCESSING_INCIDENTS, 3)
+                topic(Topics.PROCESSING_INCIDENTS, 3),
+                topic(Topics.DLT_INDEXER_QUARANTINE, 3)
         );
     }
 

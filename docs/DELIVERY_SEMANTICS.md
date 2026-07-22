@@ -31,3 +31,11 @@ Direct recoverer и retry-topic infrastructure используют разные
 Recovered record позволяет container продвинуть offset и восстановить main throughput. Это означает только,
 что failure передан следующему workflow. Business completion измеряется отдельно по `processed_events` и
 `business_events_completed_total`.
+
+## Business-rejection outbox
+
+Business rejection и outbox row фиксируются одной PostgreSQL-транзакцией, но Kafka ACK и последующий перевод
+outbox в `PUBLISHED` не атомарны. Publisher поэтому даёт **at-least-once delivery**: если ACK получен, а DB
+transition потерян, запись будет отправлена повторно после lease/backoff. Header `business-outbox-id` и `event-id`
+дают downstream-потребителю стабильный ключ дедупликации. `business_rejection_publish_state_uncertain_total`
+показывает именно это окно; его нельзя трактовать как доказанный Kafka send failure.

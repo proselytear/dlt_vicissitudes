@@ -5,7 +5,7 @@
 | Идея / слайд | Git-ветка | k6-сценарий | Make target | Dashboard | Ключевые метрики | Ожидаемый результат |
 |---|---|---|---|---|---|---|
 | Happy path | `demo/00-happy-path` | `00-happy-path.js` | `demo-00` | 01 System Overview | `business_events_received_total`, `business_events_completed_total` | completion ≈ 100%, DLT 0 |
-| Transient retry succeeds | `demo/01-transient-retry-success` | `01-transient-retry-success.js` | `demo-01` | 03 Retry Behavior | `payment_retry_attempts_total`, provider failures | 2 failures, third delivery completes |
+| Transient retry succeeds | `demo/01-transient-retry-success` | `01-transient-retry-success.js` | `demo-01` | 03 Retry Behavior | `payment_processing_failed_attempts_total`, provider failures | 2 failures, third delivery completes |
 | Permanent retry is useless | `demo/02-permanent-error-useless-retry` | `02-permanent-error-useless-retry.js` | `demo-02` | 03 Retry Behavior | retry attempts/exhausted, business completed | same negative amount repeats; no completion |
 | Poison pill blocks partition | `demo/03-blocking-retry-partition-lag` | `03-poison-pill-blocks-partition.js` | `demo-03` | 04 Partition Blocking | Kafka exporter lag by partition, listener duration | valid records behind failing offset wait |
 | Non-blocking ordering tradeoff | `demo/04-non-blocking-retry-ordering-tradeoff` | `04-non-blocking-retry-ordering.js` | `demo-04` | 04 / 03 | `payment_out_of_order_detected_total`, retry-topic records | main continues; 1,3,2 completion possible |

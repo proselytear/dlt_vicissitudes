@@ -4,6 +4,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
@@ -28,7 +29,7 @@ public class NonBlockingPaymentListener {
             backOff = @BackOff(delay = 1_000, maxDelay = 5_000, multiplier = 5.0, jitter = 0),
             include = {ProviderTimeoutException.class, ProviderServiceUnavailableException.class,
                     ProviderRateLimitException.class, TransientDataAccessException.class,
-                    CannotGetJdbcConnectionException.class},
+                    CannotGetJdbcConnectionException.class, CannotAcquireLockException.class},
             retryTopicSuffix = "-retry",
             dltTopicSuffix = "-dlt",
             autoCreateTopics = "false",

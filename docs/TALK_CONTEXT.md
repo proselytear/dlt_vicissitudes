@@ -24,7 +24,7 @@ Kafka offset, отправка в DLT и успешный Kafka `send` — те�
 | **PostgreSQL** | Хранит inbox, payments, processed events, rejection/incidents и replay audit | durable business state; не заменяется Kafka offset |
 | **Provider Simulator** `:8083` | Выполняет внешний capture; умеет timeout, capture-then-error и `Idempotency-Key: eventId` | capture journal, duplicate/idempotency counters |
 | **DLT Operations** `:8082` | Индексирует DLT, показывает backoffice, owner/SLA, dry-run, replay, reconciliation и audit | incident API, replay rows, confirmed terminal outcome |
-| **Alloy → Mimir/Loki/Tempo → Grafana** | Связывает metrics, structured logs и traces | dashboards 01–13, trace/log links, alerts |
+| **Alloy → Mimir/Loki/Tempo → Grafana** | Связывает metrics, structured logs и traces | dashboards 01–14, trace/log links, versioned alerts |
 
 Основной путь:
 
@@ -152,6 +152,7 @@ Exact команды, панели и текст спикера находятс
 | 11 `dlt-11-sla` | **Oldest unresolved event age**, **SLA breaches**, **Total unresolved vs unassigned subset**, **DLT publication failures and index-quarantine evidence** | age/SLA/owner gauges, `business_time_to_recovery_seconds`, `dlt_index_quarantined_total`, `dlt_index_quarantine_publish_failures_total` |
 | 12 `dlt-12-reference` | **Business lifecycle routes and rejection outbox**, **Managed recovery states and safety** | received/completed/rejected/DLT, durable indexer quarantine, unresolved age, replay success, provider duplicates |
 | 13 `dlt-13-correlation` | **Recent DLT and replay traces**, **Incident / replay logs with trace links** | Tempo spans, Loki fields и `traces_spanmetrics_calls_total` |
+| 14 `dlt-14-alerts` | **All Mimir alert rules**, **Current active alert instances**, **Pending / firing history** | native alertlist и synthetic `ALERTS`; inactive rules не теряются |
 
 Главный визуальный аргумент доклада — dashboard 05: на одном time range main lag и throughput нормализованы,
 но DLT ingress, business unresolved и oldest age растут. Kafka-only panel нельзя выдавать за business health.

@@ -82,24 +82,27 @@ health, provisioning, принятие запросов всеми тремя ba
 
 ## Alerts
 
-Mimir ruler загружает правила из `infrastructure/mimir/rules/anonymous`. Главный alert —
-`DltOldestUnresolvedEventSlaExceeded`. `DltPublishFailureDetected` имеет severity `critical`: при нём recovery
-path не смог даже изолировать запись в DLT. `DltIndexerQuarantineIngressDetected` критичен при свежем росте head
-durable topic `dlt-indexer-quarantine`: это новая запись, которую indexer не сохранил и которую должен разобрать
-оператор. Alert очищается после окна без нового ingress; показанный на dashboard topic head остаётся накопительной
-позицией durable evidence после JVM restart и не является unresolved-backlog gauge.
-`DltIndexerQuarantinePublishFailureDetected` означает более тяжёлый отказ: indexer не смог опубликовать evidence
-даже в quarantine.
-`BusinessRejectionPublishFailureDetected` означает ошибку Kafka send
-до подтверждённой публикации. `BusinessRejectionPublishStateUncertainDetected` отделяет другой риск: Kafka send
-завершился, но published transition не зафиксирован в outbox, поэтому delivery state требует сверки.
-`ReplayPublishAuditFailureDetected` аналогично предупреждает о свежем росте replay audit failures после Kafka ACK;
-правило использует `increase(...[5m])`, очищается после тихого окна и не превращает исторический counter в вечный
-alarm.
-`DemoTelemetryTargetDown` отличает `up=0`, а
-`DemoTelemetryTargetMissing` проверяет ожидаемую cardinality (4 Spring apps, 4 observability backends и по одному
-Kafka/PostgreSQL exporter). Каждый `count()` имеет fallback `or vector(0)`, поэтому полностью исчезнувший job
-даёт явный missing signal, а не пустой результат. Остальные правила покрывают
-business completion, poison pill, retry exhaustion, deserialization, replay loop/failure, duplicate capture и
-owner state. Local lab не включает Alertmanager: alert state виден в Grafana/Mimir, но внешние notifications не
-отправляются.
+Mimir ruler загружает 23 versioned rules из `infrastructure/mimir/rules/anonymous/dlt-alerts.yml` в namespace
+`anonymous`, group `dlt-business-lifecycle`. У каждого правила обязательны `severity`, `component`, `category`,
+`summary`, `description`, `dashboard_url` и `runbook_url`; статический dashboard contract проверяет это и не даёт
+добавить правило без маршрута разбора.
+
+Покрытие разделено на три операционных слоя:
+
+- business/ownership: completion ratio при реальном unresolved backlog, SLA, owner и stuck rejection outbox;
+- delivery/recovery safety: sustained lag, blocking retry, retry/deserialization, DLT/quarantine publication,
+  replay audit/loop/failure и duplicate Provider effect;
+- platform/telemetry: Kafka broker/group, PostgreSQL, Spring apps, exporters, Mimir/Loki/Tempo/Grafana и Alloy self
+  (`job="integrations/self"`).
+
+`DltIndexerQuarantineIngressDetected` использует положительный `delta()` topic-head gauge, а не `increase()`:
+rollback offset не должен выглядеть как counter reset. `BusinessCompletionRatioDropped` использует тот же
+пяти-минутный recording rule `dlt:business_completion_ratio:5m`, что и связанные dashboard panels, и требует
+ненулевой `business_events_unresolved`. `ReplayPublishAuditFailureDetected` имеет severity `critical`, потому что
+Kafka ACK уже получен, а database audit state неизвестен — повторная публикация без сверки опасна.
+
+[Dashboard 14](http://localhost:3000/d/dlt-14-alerts) показывает полный native alert list, текущие counts и историю.
+[Grafana Alerting](http://localhost:3000/alerting/list) открывает expressions/instances, а
+[ALERTS.md](ALERTS.md) задаёт действия. Synthetic `ALERTS` содержит только pending/firing instances; inactive rules
+не исчезают из native alert list. Local lab не включает Alertmanager/contact points: состояния видны в
+Grafana/Mimir, но внешние notifications не отправляются.

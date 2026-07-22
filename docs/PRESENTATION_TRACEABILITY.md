@@ -17,7 +17,7 @@
 | Replay loop | `demo/10-replay-loop` | `10-replay-loop.js` | `demo-10` | 10 Replay | replay loops/failures/header bytes | repeated failure stops at physical demo limit |
 | Safe replay | `demo/11-safe-replay-inbox-idempotency` | `11-safe-replay.js` | `demo-11` | 10 Replay | idempotency hits, inbox duplicates, replay success | no second provider capture |
 | Owner + SLA | `demo/12-dlt-incident-owner-sla` | `12-dlt-sla.js` | `demo-12` | 11 Incident SLA | oldest age, breaches, owner state | incident has accountable recovery window |
-| Reference architecture | `demo/13-final-reference` | `13-final-reference.js` | `demo-13` | 12 Final Reference | routing + business lifecycle | all policies and recovery signals coexist |
+| Reference architecture | `demo/13-final-reference` | `13-final-reference.js` | `demo-13` | 12 Final Reference / 13 Correlation / 14 Alerts | routing + business lifecycle + `ALERTS` | policies, evidence and operational alerts coexist |
 
 Ключевой слайд использует dashboard 05: на одном временном диапазоне main consumer lag/throughput нормализуются,
 а DLT ingress и business unresolved продолжают расти. Это визуальное доказательство центрального тезиса.

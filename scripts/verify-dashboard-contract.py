@@ -28,12 +28,14 @@ EXPECTED_UIDS = {
     "11-dlt-incidents-sla.json": "dlt-11-sla",
     "12-final-reference.json": "dlt-12-reference",
     "13-trace-log-correlation.json": "dlt-13-correlation",
+    "14-alert-overview.json": "dlt-14-alerts",
 }
 
 # Dashboard PromQL is checked against an explicit contract instead of treating a
 # successful empty Mimir response as proof that a metric exists. Dynamic meters
 # are intentionally allowed here even when a clean demo has not emitted them yet.
 PROMQL_METRIC_ALLOWLIST = frozenset({
+    "ALERTS",
     "business_events_completed_total",
     "business_events_received_total",
     "business_events_rejected_total",
@@ -70,6 +72,7 @@ PROMQL_METRIC_ALLOWLIST = frozenset({
     "dlt_replay_skipped_total",
     "dlt_replay_success_total",
     "dlt_unresolved_records",
+    "dlt:business_completion_ratio:5m",
     "hikaricp_connections_active",
     "hikaricp_connections_idle",
     "hikaricp_connections_pending",
@@ -253,6 +256,7 @@ def main() -> int:
         errors.append(f"dashboard file set mismatch; missing={missing}, extra={extra}")
 
     seen_uids: set[str] = set()
+    dashboards_by_uid: dict[str, dict] = {}
     promql_targets: list[tuple[str, str, str, str]] = []
     logql_targets: list[tuple[str, str, str, str]] = []
     traceql_targets: list[tuple[str, str, str, str]] = []
@@ -276,6 +280,7 @@ def main() -> int:
             errors.append(f"{path}: duplicate uid {uid!r}")
         else:
             seen_uids.add(uid)
+            dashboards_by_uid[uid] = dashboard
         if not isinstance(dashboard.get("title"), str) or not dashboard["title"].strip():
             errors.append(f"{path}: non-empty title is required")
 
@@ -332,6 +337,101 @@ def main() -> int:
                 else:
                     traceql_targets.append(target_tuple)
 
+    repository_root = args.dashboard_dir.resolve().parents[2]
+    alert_rules_path = repository_root / "infrastructure/mimir/rules/anonymous/dlt-alerts.yml"
+    try:
+        alert_rules_text = alert_rules_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        errors.append(f"{alert_rules_path}: cannot read alert rules: {exc}")
+        alert_rules_text = ""
+
+    alert_matches = list(re.finditer(r"^      - alert: ([A-Za-z][A-Za-z0-9]+)\s*$", alert_rules_text, re.MULTILINE))
+    alert_names = [match.group(1) for match in alert_matches]
+    if not alert_names:
+        errors.append(f"{alert_rules_path}: at least one alert rule is required")
+    if len(alert_names) != len(set(alert_names)):
+        errors.append(f"{alert_rules_path}: duplicate alert rule names are not allowed")
+
+    required_labels = {"severity", "component", "category"}
+    required_annotations = {"summary", "description", "dashboard_url", "runbook_url"}
+    for index, match in enumerate(alert_matches):
+        name = match.group(1)
+        end = alert_matches[index + 1].start() if index + 1 < len(alert_matches) else len(alert_rules_text)
+        block = alert_rules_text[match.start():end]
+        if "\n        labels:\n" not in block or "\n        annotations:\n" not in block:
+            errors.append(f"{alert_rules_path}: alert {name!r} must define labels and annotations")
+            continue
+        labels_text, annotations_text = block.split("\n        labels:\n", 1)[1].split(
+            "\n        annotations:\n", 1
+        )
+        labels = set(re.findall(r"^          ([A-Za-z_][A-Za-z0-9_]*):", labels_text, re.MULTILINE))
+        annotations = set(
+            re.findall(r"^          ([A-Za-z_][A-Za-z0-9_]*):", annotations_text, re.MULTILINE)
+        )
+        if required_labels - labels:
+            errors.append(
+                f"{alert_rules_path}: alert {name!r} is missing labels {sorted(required_labels - labels)}"
+            )
+        if required_annotations - annotations:
+            errors.append(
+                f"{alert_rules_path}: alert {name!r} is missing annotations "
+                f"{sorted(required_annotations - annotations)}"
+            )
+
+    rule_promql_targets: list[tuple[str, str, str, str]] = []
+    rule_matches = list(
+        re.finditer(r"^      - (record|alert): ([A-Za-z_:][A-Za-z0-9_:]*)\s*$", alert_rules_text, re.MULTILINE)
+    )
+    for index, match in enumerate(rule_matches):
+        end = rule_matches[index + 1].start() if index + 1 < len(rule_matches) else len(alert_rules_text)
+        block = alert_rules_text[match.start():end]
+        expression_match = re.search(r"^        expr: (.+)\s*$", block, re.MULTILINE)
+        rule_name = match.group(2)
+        if expression_match is None:
+            errors.append(f"{alert_rules_path}: rule {rule_name!r} has no one-line PromQL expression")
+            continue
+        expression = normalized_promql(expression_match.group(1))
+        unknown_metrics = promql_metric_names(expression) - PROMQL_METRIC_ALLOWLIST
+        if unknown_metrics:
+            errors.append(
+                f"{alert_rules_path}: rule {rule_name!r} references metrics outside the allowlist: "
+                f"{sorted(unknown_metrics)}"
+            )
+        rule_promql_targets.append((alert_rules_path.name, rule_name, match.group(1), expression))
+
+    alert_dashboard = dashboards_by_uid.get("dlt-14-alerts")
+    if alert_dashboard is not None:
+        dashboard_links = alert_dashboard.get("links", [])
+        if not any(isinstance(link, dict) and link.get("url") == "/alerting/list" for link in dashboard_links):
+            errors.append("14-alert-overview.json: root link to /alerting/list is required")
+        alert_list_panels = [
+            panel for panel in panels(alert_dashboard.get("panels", [])) if panel.get("type") == "alertlist"
+        ]
+        if len(alert_list_panels) != 1:
+            errors.append("14-alert-overview.json: exactly one alertlist panel is required")
+        else:
+            alert_list = alert_list_panels[0]
+            options = alert_list.get("options", {})
+            if datasource_uid(alert_list.get("datasource")) != "mimir":
+                errors.append("14-alert-overview.json: alertlist datasource must be Mimir")
+            if options.get("datasource") != "mimir":
+                errors.append("14-alert-overview.json: alertlist options must select the Mimir datasource")
+            if options.get("dashboardAlerts") is not False:
+                errors.append("14-alert-overview.json: alertlist must include non-dashboard Mimir rules")
+            if options.get("showAlertsWithZeroInstances") is not True:
+                errors.append("14-alert-overview.json: alertlist must show rules with zero instances")
+            if not isinstance(options.get("maxItems"), int) or options["maxItems"] < len(alert_names):
+                errors.append(
+                    "14-alert-overview.json: alertlist maxItems must cover every versioned alert rule"
+                )
+            state_filter = options.get("stateFilter", {})
+            required_states = {"error", "firing", "noData", "normal", "pending", "recovering"}
+            disabled_states = sorted(state for state in required_states if state_filter.get(state) is not True)
+            if disabled_states:
+                errors.append(
+                    f"14-alert-overview.json: alertlist state filter disables {disabled_states}"
+                )
+
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
@@ -340,7 +440,7 @@ def main() -> int:
     if args.mimir_url or args.loki_url or args.tempo_url:
         live_errors: list[str] = []
         live_sets = (
-            (args.mimir_url, promql_targets, query_prometheus),
+            (args.mimir_url, promql_targets + rule_promql_targets, query_prometheus),
             (args.loki_url, logql_targets, query_loki),
             (args.tempo_url, traceql_targets, query_tempo),
         )
@@ -357,16 +457,19 @@ def main() -> int:
                 print(f"ERROR: {error}", file=sys.stderr)
             return 1
         executed_promql = len(promql_targets) if args.mimir_url else 0
+        executed_rule_promql = len(rule_promql_targets) if args.mimir_url else 0
         executed_logql = len(logql_targets) if args.loki_url else 0
         executed_traceql = len(traceql_targets) if args.tempo_url else 0
         print(
-            f"Live query validation passed: {executed_promql} PromQL, "
+            f"Live query validation passed: {executed_promql} dashboard PromQL, "
+            f"{executed_rule_promql} rule PromQL, "
             f"{executed_logql} LogQL, and {executed_traceql} TraceQL targets"
         )
     else:
         print(
             f"Validated {len(files)} dashboard JSON files and unique UIDs; targets: "
-            f"{len(promql_targets)} PromQL, {len(logql_targets)} LogQL, {len(traceql_targets)} TraceQL"
+            f"{len(promql_targets)} dashboard PromQL, {len(rule_promql_targets)} rule PromQL, "
+            f"{len(logql_targets)} LogQL, {len(traceql_targets)} TraceQL"
         )
     return 0
 

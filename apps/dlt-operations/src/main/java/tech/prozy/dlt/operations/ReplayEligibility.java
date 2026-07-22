@@ -48,6 +48,12 @@ public class ReplayEligibility {
         if ("PUBLISHED".equals(incident.replayStatus())) {
             blockers.add("published replay is awaiting business completion");
         }
+        if ("PUBLISH_UNKNOWN".equals(incident.replayStatus())) {
+            blockers.add("replay publish outcome is unknown and requires reconciliation");
+        }
+        if ("PUBLISHED_AUDIT_FAILED".equals(incident.replayStatus())) {
+            blockers.add("Kafka publish was confirmed, but replay audit persistence requires reconciliation");
+        }
         if (!fixConfirmed) {
             blockers.add("error fix is not confirmed");
         }
@@ -69,7 +75,8 @@ public class ReplayEligibility {
             if (event.occurredAt().isBefore(Instant.now().minus(Duration.ofDays(30)))) {
                 blockers.add("event is stale");
             }
-            if (repository.isEventProcessed(event.eventId())) {
+            if (repository.isEventProcessed(
+                    event.eventId(), event.orderId(), incident.payloadFingerprint())) {
                 blockers.add("business event is already completed");
             }
             repository.paymentReplayBlocker(event).ifPresent(blockers::add);

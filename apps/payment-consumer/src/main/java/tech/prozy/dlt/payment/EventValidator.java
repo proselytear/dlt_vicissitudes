@@ -14,6 +14,8 @@ import java.util.Set;
 @Component
 public class EventValidator {
     private static final Set<String> SUPPORTED_CURRENCIES = Set.of("RUB");
+    private static final int MAX_AMOUNT_INTEGER_DIGITS = 17;
+    private static final int MAX_AMOUNT_FRACTION_DIGITS = 2;
 
     public void validateTechnical(OrderConfirmedEvent event) {
         if (event == null || event.eventId() == null || event.orderId() == null || event.customerId() == null
@@ -23,6 +25,12 @@ public class EventValidator {
         }
         if (event.eventType() != OrderEventType.ORDER_CONFIRMED) {
             throw new InvalidEventFormatException("Unsupported event type: " + event.eventType());
+        }
+        int fractionDigits = Math.max(event.amount().scale(), 0);
+        int integerDigits = Math.max(event.amount().precision() - event.amount().scale(), 0);
+        if (fractionDigits > MAX_AMOUNT_FRACTION_DIGITS || integerDigits > MAX_AMOUNT_INTEGER_DIGITS) {
+            throw new InvalidEventFormatException(
+                    "Payment amount must have at most 17 integer and 2 fraction digits: " + event.amount());
         }
         if (event.schemaVersion() != 1) {
             throw new UnsupportedSchemaVersionException(event.schemaVersion());

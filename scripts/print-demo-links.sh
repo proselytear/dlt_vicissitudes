@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/demo-common.sh
 source "$SCRIPT_DIR/lib/demo-common.sh"
 
-stage="${1:-13}"
+stage="${1:-$(active_demo_stage)}"
 case "$stage" in
     00) dashboard='dlt-01-system' ;;
     01|02) dashboard='dlt-03-retry' ;;

@@ -120,23 +120,23 @@ Exact команды, панели и текст спикера находятс
 
 ## Dashboards и карта метрик
 
-Все dashboards provisioned в Grafana folder **DLT Demo**. URL имеет вид
+Все dashboards provisioned в Grafana folder **DLT Vicissitudes**. URL имеет вид
 `http://localhost:3000/d/<uid>` (`admin` / `admin`). Названия ниже совпадают с provisioned JSON.
 
 | № / UID | Главные панели | Что доказывает / ключевые series |
 |---|---|---|
 | 01 `dlt-01-system` | **Event RED — rate and errors**, **End-to-end payment completion** | `business_events_received_total`, `business_events_completed_total`, `payment_completion_duration_seconds` |
 | 02 `dlt-02-kafka-health` | **Consumer lag by group / topic / partition**, **Listener delivery attempts** | exporter lag/offset, `payment_listener_attempts_total`, `kafka_listener_not_invoked_total` |
-| 03 `dlt-03-retry` | **Retry attempts by category and mode**, **Retry duration — first failure to terminal outcome** | `payment_retry_attempts_total`, `payment_retry_exhausted_total`, `payment_retry_duration_seconds` |
-| 04 `dlt-04-partition` | **Lag by partition**, **Valid records waiting behind current offset**, **Ordering cost when moving retry off the partition** | partition lag, `payment_partition_blocked_seconds`, `payment_out_of_order_detected_total` |
+| 03 `dlt-03-retry` | **Failed processing attempts by category and configured retry mode**, **Retry duration — first failure to terminal outcome** | `payment_processing_failed_attempts_total`, `payment_retry_exhausted_total`, `payment_retry_duration_seconds` |
+| 04 `dlt-04-partition` | **Lag by partition**, **Valid records waiting behind current offset**, **Ordering signal and failed processing by configured retry mode** | partition lag, `payment_partition_blocked_seconds`, `payment_out_of_order_detected_total` |
 | 05 `dlt-05-false-victory` | **1. Main consumer lag looks healthy** → **3. DLT ingress grows** → **4. Business gap grows** | healthy lag рядом с `dlt_ingress_total`, `business_events_unresolved`, `dlt_unresolved_records` |
-| 06 `dlt-06-business-gap` | **DLT unresolved and no-owner incidents**, **Unfinished business effects**, **Oldest unresolved age** | `dlt_unresolved_records`, `orders_pending_payment`, `business_events_unresolved`, `dlt_oldest_unresolved_age_seconds` |
-| 07 `dlt-07-classification` | **Route destination counts**, **Current unresolved incidents by category** | retry/DLT/rejection/partial counters, `dlt_incidents_by_category` |
+| 06 `dlt-06-business-gap` | **Total unresolved vs unassigned subset**, **Unfinished business effects**, **Oldest unresolved age** | `dlt_unresolved_records`, `orders_pending_payment`, `business_events_unresolved`, `dlt_oldest_unresolved_age_seconds` |
+| 07 `dlt-07-classification` | **Classification route rates**, **Current unresolved incidents by category** | retry/DLT/rejection/partial counters, `dlt_incidents_by_category` |
 | 08 `dlt-08-deserialization` | **Failure before listener invocation**, **Technical DLT route**, raw evidence logs | `kafka_deserialization_failures_total`, `kafka_raw_payload_dlt_total`, `kafka_listener_not_invoked_total` |
 | 09 `dlt-09-provider` | **Duplicate side effects and idempotency protection**, **Local state versus provider side effects** | `provider_captures_total`, `provider_duplicate_captures_total`, `provider_idempotency_hits_total` |
-| 10 `dlt-10-replay` | **Controlled replay outcomes**, **Idempotency proof**, **Replay loop detection** | `dlt_replay_*`, `inbox_duplicates_total`, provider duplicate/idempotency counters |
-| 11 `dlt-11-sla` | **Oldest unresolved event age**, **SLA breaches**, **Unresolved by ownership state**, **Mean time to confirmed business recovery** | age/SLA/owner gauges, `business_time_to_recovery_seconds` |
-| 12 `dlt-12-reference` | **Business lifecycle routes**, **Managed incident recovery and safety** | received/completed/rejected/DLT, unresolved age, replay success, provider duplicates |
+| 10 `dlt-10-replay` | **Replay lifecycle — published is not business-confirmed**, **Idempotency proof**, **Replay loop detection** | `dlt_replay_*`, `inbox_duplicates_total`, provider duplicate/idempotency counters |
+| 11 `dlt-11-sla` | **Oldest unresolved event age**, **SLA breaches**, **Total unresolved vs unassigned subset**, **DLT publication failures and index-quarantine evidence** | age/SLA/owner gauges, `business_time_to_recovery_seconds`, `dlt_index_quarantined_total`, `dlt_index_quarantine_publish_failures_total` |
+| 12 `dlt-12-reference` | **Business lifecycle routes and rejection outbox**, **Managed recovery states and safety** | received/completed/rejected/DLT, durable indexer quarantine, unresolved age, replay success, provider duplicates |
 | 13 `dlt-13-correlation` | **Recent DLT and replay traces**, **Incident / replay logs with trace links** | Tempo spans, Loki fields и `traces_spanmetrics_calls_total` |
 
 Главный визуальный аргумент доклада — dashboard 05: на одном time range main lag и throughput нормализованы,

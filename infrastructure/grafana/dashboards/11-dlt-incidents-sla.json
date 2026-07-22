@@ -111,12 +111,17 @@
       },
       "targets": [
         {
-          "expr": "max by (owner_state) (dlt_unresolved_records) or vector(0)",
-          "legendFormat": "{{owner_state}}",
+          "expr": "max(dlt_unresolved_records{owner_state=\"all\"}) or vector(0)",
+          "legendFormat": "total unresolved",
           "refId": "A"
+        },
+        {
+          "expr": "max(dlt_unresolved_records{owner_state=\"unassigned\"}) or vector(0)",
+          "legendFormat": "unassigned subset",
+          "refId": "B"
         }
       ],
-      "title": "Unresolved by ownership state",
+      "title": "Total unresolved vs unassigned subset",
       "type": "timeseries"
     },
     {
@@ -148,7 +153,7 @@
       },
       "targets": [
         {
-          "expr": "max by (error_category) (dlt_incidents_by_category) or vector(0)",
+          "expr": "max by (error_category) (dlt_incidents_by_category)",
           "legendFormat": "{{error_category}}",
           "refId": "A"
         }
@@ -163,9 +168,29 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "publish ACKed, audit transition failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -193,16 +218,31 @@
         },
         {
           "expr": "sum(increase(dlt_replay_success_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "replay succeeded",
+          "legendFormat": "business-confirmed",
           "refId": "B"
         },
         {
           "expr": "sum(increase(dlt_replay_skipped_total[$__rate_interval])) or vector(0)",
           "legendFormat": "blocked/skipped",
           "refId": "C"
+        },
+        {
+          "expr": "sum(increase(dlt_replay_published_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "published (not confirmed)",
+          "refId": "D"
+        },
+        {
+          "expr": "sum(increase(dlt_replay_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "failed",
+          "refId": "E"
+        },
+        {
+          "expr": "sum(increase(dlt_replay_audit_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "publish ACKed, audit transition failed",
+          "refId": "F"
         }
       ],
-      "title": "Historical replay outcomes",
+      "title": "Replay outcomes in rolling interval",
       "type": "timeseries"
     },
     {
@@ -212,7 +252,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -236,17 +276,12 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(business_events_completed_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "business effects completed",
+          "expr": "sum by (source) (increase(business_recovery_confirmed_total[$__rate_interval]))",
+          "legendFormat": "{{source}} confirmed",
           "refId": "A"
-        },
-        {
-          "expr": "sum(increase(dlt_replay_success_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "replays completed",
-          "refId": "B"
         }
       ],
-      "title": "Business recovery progress",
+      "title": "Confirmed business recovery by source",
       "type": "timeseries"
     },
     {
@@ -319,7 +354,7 @@
       },
       "targets": [
         {
-          "expr": "max by (age_band) (dlt_incidents_age_band) or vector(0)",
+          "expr": "max by (age_band) (dlt_incidents_age_band)",
           "legendFormat": "{{age_band}}",
           "refId": "A"
         }
@@ -358,12 +393,66 @@
       },
       "targets": [
         {
-          "expr": "max by (state) (dlt_replay_readiness) or vector(0)",
+          "expr": "max by (state) (dlt_replay_readiness{policy=\"safe\",fix_confirmed=\"assumed_true\"})",
           "legendFormat": "{{state}}",
           "refId": "A"
         }
       ],
-      "title": "Current replay eligibility — ready vs blocked",
+      "title": "Safe-policy replay eligibility — assuming fix confirmed",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 40
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(dlt_publish_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "DLT publish failures",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(increase(dlt_index_quarantined_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "new indexer quarantines",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(kafka_topic_partition_current_offset{topic=\"dlt-indexer-quarantine\"} >= 0) or vector(0)",
+          "legendFormat": "durable cumulative quarantine head",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(increase(dlt_index_quarantine_publish_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "quarantine publish failures",
+          "refId": "D"
+        }
+      ],
+      "title": "DLT publication failures and index-quarantine evidence",
       "type": "timeseries"
     }
   ],
@@ -378,7 +467,7 @@
     "list": []
   },
   "time": {
-    "from": "now-1h",
+    "from": "now-5m",
     "to": "now"
   },
   "timepicker": {},

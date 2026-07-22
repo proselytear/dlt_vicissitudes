@@ -33,7 +33,7 @@ make demo-13
 ```
 
 `make up` собирает четыре Java-приложения и запускает Kafka KRaft, PostgreSQL, Alloy, Mimir, Loki, Tempo,
-Grafana и exporters. Топики, Flyway V1–V6, источники данных, 13 дашбордов и 18 правил оповещения создаются
+Grafana и exporters. Топики, Flyway V1–V6, источники данных, 14 дашбордов и 23 правила оповещения создаются
 автоматически.
 
 | Назначение | URL |
@@ -44,6 +44,8 @@ Grafana и exporters. Топики, Flyway V1–V6, источники данн�
 | DLT Backoffice | <http://localhost:8082/dlt> |
 | Provider Simulator | <http://localhost:8083/api/admin/stats> |
 | Grafana | <http://localhost:3000> (`admin` / `admin`) |
+| Alert overview | <http://localhost:3000/d/dlt-14-alerts> |
+| Grafana Alerting | <http://localhost:3000/alerting/list> |
 | Alloy | <http://localhost:12345> |
 | PostgreSQL debug port | `127.0.0.1:15432` → container `5432` |
 
@@ -104,7 +106,7 @@ Alloy. В метриках нет `eventId`, `orderId`, текста исклю�
 | 1 | `./gradlew :apps:<module>:test --tests '<TestClass>'` | Быстро проверить изменённый контракт. |
 | 2 | `REQUIRE_SHELLCHECK=1 make verify` | Полный чистый набор Gradle-тестов без пропусков, контракты сопровождения, Bash/ShellCheck, Compose, запросы дашбордов, k6 и Markdown-ссылки. |
 | 3 | `make up` | Собрать реальные образы и поднять стенд выбранной ветки. |
-| 4 | `make smoke` | Проверить топики, Flyway V1–V6, схему, 13 дашбордов, 18 оповещений, метрики, штатный путь, логи, traces и exemplars. |
+| 4 | `make smoke` | Проверить топики, Flyway V1–V6, схему, 14 дашбордов, 23 оповещения, метрики, штатный путь, логи, traces и exemplars. |
 | 5 | `make demo-XX` | Доказать семантику сбоя выбранного этапа. |
 | 6 | `make verify-all-branches VERIFY_ALL_ARGS='--confirm-destroy-demo-volumes'` | Проверить общее изменение на всех 14 демонстрационных ветках и `main` с чистого состояния. |
 
@@ -146,8 +148,10 @@ make down
   [09 Provider Side Effects](http://localhost:3000/d/dlt-09-provider),
   [10 Replay & Idempotency](http://localhost:3000/d/dlt-10-replay) и
   [11 Incident SLA](http://localhost:3000/d/dlt-11-sla).
-- Финал: [12 Final Reference](http://localhost:3000/d/dlt-12-reference) и
-  [13 Trace/Log Correlation](http://localhost:3000/d/dlt-13-correlation).
+- Финал: [12 Final Reference](http://localhost:3000/d/dlt-12-reference),
+  [13 Trace/Log Correlation](http://localhost:3000/d/dlt-13-correlation) и
+  [14 Alert Overview](http://localhost:3000/d/dlt-14-alerts). Полный rule drill-down находится в
+  [Grafana Alerting](http://localhost:3000/alerting/list); runbook — [docs/ALERTS.md](docs/ALERTS.md).
 
 Состояние Kafka отвечает за механику доставки. Состояние бизнеса требует незакрытых инцидентов/возраста самого
 старого, эффекта Provider, owner/SLA и результата replay. Полный каталог панелей: [docs/DASHBOARDS.md](docs/DASHBOARDS.md).

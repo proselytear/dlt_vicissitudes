@@ -10,6 +10,11 @@
 печатает ссылки. Указанный после каждого этапа `make reset` очищает данные перед повторным прогоном, но не
 обнуляет process counters: в Grafana показывайте свежий time range и изменение за текущий запуск.
 
+Перед одиночным live-прогоном выполните `make verify`, затем `make up && make smoke`. Полная матрица запускается
+только из clean worktree командой
+`make verify-all-branches VERIFY_ALL_ARGS='--confirm-destroy-demo-volumes'`: она последовательно тестирует все
+14 веток, каждый раз удаляет demo Compose volumes и в конце возвращает исходную ветку; Git refs не переписываются.
+
 ## 00 — Happy path
 
 ```bash
@@ -34,7 +39,8 @@ make demo-01
 ```
 
 - **Открыть:** dashboard **03 Retry Behavior** (`dlt-03-retry`).
-- **Панели:** **Retry attempts by category and mode**, **Successful business completion by delivery-attempt bucket**.
+- **Панели:** **Failed processing attempts by category and configured retry mode**,
+  **Successful business completion by delivery-attempt bucket**.
 - **Сказать:** «Retry действительно лечит временную ошибку, если budget конечен и причина исчезает».
 - **Ожидать:** ровно три Provider requests: два timeout и успешная третья delivery; один capture, completed inbox,
   DLT 0.
@@ -49,7 +55,8 @@ make demo-02
 ```
 
 - **Открыть:** dashboard **03 Retry Behavior** (`dlt-03-retry`).
-- **Панели:** **Retry attempts by category and mode**, **Retry duration — first failure to terminal outcome**.
+- **Панели:** **Failed processing attempts by category and configured retry mode**,
+  **Retry duration — first failure to terminal outcome**.
 - **Сказать:** «Retry лечит временную ошибку. Permanent error он только повторяет».
 - **Ожидать:** negative amount намеренно классифицирован как retryable; initial delivery + 2 retry дают три
   одинаковых failure, Provider requests остаются 0, business effect не завершён, exhausted record индексируется.
@@ -67,7 +74,8 @@ make demo-03
 - **Панели:** **Lag by partition**, **Valid records waiting behind current offset**, **Poison record / blocking retry telemetry**.
 - **Сказать:** «Сохраняя partition order, blocking retry удерживает не только poison record, но и корректные
   записи за его offset».
-- **Ожидать:** poison и 30 разных valid orders используют один Kafka key; девять delivery poison record дают
+- **Ожидать:** branch config фиксирует `DEMO_BLOCKING_RETRIES=8`; poison и 30 разных valid orders используют один
+  Kafka key; initial delivery + 8 retry (девять delivery poison record) дают
   видимый lag/blocked interval, затем partition продвигается, минимум один follower завершается, poison остаётся
   unresolved.
 - **Сброс:** `make reset`.
@@ -82,7 +90,8 @@ make demo-04
 
 - **Открыть:** dashboard **04 Partition Blocking** (`dlt-04-partition`); при необходимости dashboard
   **03 Retry Behavior** (`dlt-03-retry`).
-- **Панели:** **Ordering cost when moving retry off the partition** и **Non-blocking retry-topic traffic**.
+- **Панели:** **Ordering signal and failed processing by configured retry mode** и
+  **Retry-topic deliveries in rolling interval and current in-flight**.
 - **Сказать:** «Retry topics возвращают main throughput, но completion order больше не равен source order».
 - **Ожидать:** три разных business orders с общим Kafka/sequence key завершаются; первая delivery один раз падает,
   все captures равны 3, requests ≥ 4, `payment_out_of_order_detected_total` увеличивается.
@@ -112,7 +121,7 @@ make demo-06
 ```
 
 - **Открыть:** dashboard **06 DLT Cemetery / Business Gap** (`dlt-06-business-gap`).
-- **Панели:** **DLT unresolved and no-owner incidents**, **Unfinished business effects**, **Oldest unresolved age**.
+- **Панели:** **Total unresolved vs unassigned subset**, **Unfinished business effects**, **Oldest unresolved age**.
 - **Сказать:** «Kafka lag может быть равен нулю, пока бизнес-события лежат забытыми в DLT».
 - **Ожидать:** три exhausted Provider failure создают минимум три unresolved/unassigned incident и незавершённых
   inbox; отдельный healthy control event завершается. Main path green, business gap red.
@@ -127,7 +136,8 @@ make demo-07
 ```
 
 - **Открыть:** dashboard **07 Error Classification** (`dlt-07-classification`).
-- **Панели:** **Route destination counts**, **Current unresolved incidents by category**, **Partial side effect and replay failures**.
+- **Панели:** **Classification route rates**, **Current unresolved incidents by category**,
+  **Partial side effect and replay failures**.
 - **Сказать:** «Один error handler не означает одну политику: категория ошибки выбирает recovery workflow».
 - **Ожидать:** transient timeout завершается после retry; unsupported schema становится technical incident;
   negative amount — отдельной business rejection; capture-then-error — partial-side-effect incident. В DLT index
@@ -174,7 +184,8 @@ make demo-10
 ```
 
 - **Открыть:** dashboard **10 Replay and Idempotency** (`dlt-10-replay`).
-- **Панели:** **Replay loop detection**, **Controlled replay outcomes**, **Replay audit logs — click traceId to open Tempo**.
+- **Панели:** **Replay loop detection**, **Replay lifecycle — published is not business-confirmed**,
+  **Replay audit logs — click traceId to open Tempo**.
 - **Сказать:** «Replay без fix verification, lineage budget и audit превращает DLT в цикл».
 - **Ожидать:** неизменённый schema-99 payload трижды наивно возвращается в `order-events`; появляются три
   `REPLAY_FAILURE` descendants, total/unresolved incidents ≥ 4, loop counter растёт на 3, четвёртый replay
@@ -190,7 +201,8 @@ make demo-11
 ```
 
 - **Открыть:** dashboard **10 Replay and Idempotency** (`dlt-10-replay`).
-- **Панели:** **Controlled replay outcomes**, **Idempotency proof**, **Replay audit logs — click traceId to open Tempo**.
+- **Панели:** **Replay lifecycle — published is not business-confirmed**, **Idempotency proof**,
+  **Replay audit logs — click traceId to open Tempo**.
 - **Сказать:** «Безопасность replay — это совместная гарантия eligibility, audit, stateful inbox и idempotent
   внешнего effect».
 - **Ожидать:** исходные три timeout exhaust retry; после fix dry-run=`READY`, controlled replay публикуется в
@@ -208,7 +220,8 @@ make demo-12
 
 - **Открыть:** DLT Backoffice <http://localhost:8082/dlt> и dashboard **11 DLT Incidents / SLA**
   (`dlt-11-sla`).
-- **Панели:** **Unresolved by ownership state**, **SLA breaches**, **Oldest unresolved event age**, **Replay readiness outcome**.
+- **Панели:** **Total unresolved vs unassigned subset**, **SLA breaches**, **Oldest unresolved event age**,
+  **Safe-policy replay eligibility — assuming fix confirmed**.
 - **Сказать:** «DLT без владельца и SLA — кладбище бизнес-событий».
 - **Ожидать:** dry-run unowned incident=`BLOCKED`; назначение `payments-oncall` убирает owner blocker; намеренно
   короткий `PT1S` переходит в `BREACHED`; после Provider fix новый dry-run=`READY`.
@@ -224,13 +237,14 @@ make demo-13
 
 - **Открыть:** dashboard **12 Final Reference Architecture** (`dlt-12-reference`), затем
   **13 Trace / Log Correlation** (`dlt-13-correlation`) и DLT Backoffice.
-- **Панели:** **Business lifecycle routes**, **Managed incident recovery and safety**, **Recent DLT and replay traces**,
-  **Incident / replay logs with trace links**.
+- **Панели:** **Business lifecycle routes and rejection outbox**, **Managed recovery states and safety**,
+  **Recent DLT and replay traces**, **Incident / replay logs with trace links**.
 - **Сказать:** «Попадание в DLT — начало recovery process; финал наступает только после типизированного и
   подтверждённого business outcome».
 - **Ожидать:** пять разных inputs дают happy completion, отдельную business rejection, unresolved poison,
-  Provider-evidence reconciliation и controlled replay. Captured payments ≥ 3, partial reconciliation=0,
-  business rejections=1, unresolved incident=1 (только poison), Provider duplicates=0.
+  Provider-evidence reconciliation и controlled replay. Итоговые exact invariants: payments/captured=`3/3`,
+  inbox completed/unresolved=`4/0`, business rejections=`1`, Provider requests/captures/duplicates=`6/3/0`,
+  DLT total/unresolved/without-owner=`3/1/1`; единственный unresolved — именно broken-JSON poison event.
 - **Сброс:** `make reset`; после выступления `make down`.
 
 ## Ручные evidence-проверки

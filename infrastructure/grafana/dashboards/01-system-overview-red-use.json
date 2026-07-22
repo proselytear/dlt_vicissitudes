@@ -140,7 +140,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\"}[$__rate_interval])) or vector(0)",
+          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\"}[$__rate_interval]))",
           "legendFormat": "{{service}} HTTP",
           "refId": "A"
         },
@@ -164,8 +164,27 @@
         "uid": "mimir"
       },
       "fieldConfig": {
-        "defaults": {},
-        "overrides": []
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ threads$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -187,17 +206,17 @@
       },
       "targets": [
         {
-          "expr": "max by (service) (process_cpu_usage{job=\"spring-apps\"}) or vector(0)",
+          "expr": "max by (service) (process_cpu_usage{job=\"spring-apps\"})",
           "legendFormat": "{{service}} CPU",
           "refId": "A"
         },
         {
-          "expr": "sum by (service) (jvm_memory_used_bytes{job=\"spring-apps\",area=\"heap\"}) or vector(0)",
-          "legendFormat": "{{service}} heap bytes",
+          "expr": "sum by (service) (jvm_memory_used_bytes{job=\"spring-apps\",area=\"heap\"}) / clamp_min(sum by (service) (jvm_memory_max_bytes{job=\"spring-apps\",area=\"heap\"}), 1)",
+          "legendFormat": "{{service}} heap utilization",
           "refId": "B"
         },
         {
-          "expr": "sum by (service) (jvm_threads_live_threads{job=\"spring-apps\"}) or vector(0)",
+          "expr": "sum by (service) (jvm_threads_live_threads{job=\"spring-apps\"})",
           "legendFormat": "{{service}} threads",
           "refId": "C"
         }
@@ -249,7 +268,7 @@
           "refId": "C"
         },
         {
-          "expr": "pg_stat_database_numbackends{datname=\"dlt_lab\"} or vector(0)",
+          "expr": "pg_stat_database_numbackends{datname=\"dlt_lab\"}",
           "legendFormat": "PostgreSQL sessions",
           "refId": "D"
         }
@@ -286,7 +305,7 @@
       },
       "targets": [
         {
-          "expr": "max(kafka_consumergroup_lag{consumergroup=\"payment-consumer\"}) or vector(0)",
+          "expr": "max(kafka_consumergroup_lag{consumergroup=\"payment-consumer\"} >= 0)",
           "legendFormat": "consumer lag",
           "refId": "A"
         },
@@ -379,7 +398,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (service,le) (rate(http_server_requests_seconds_bucket{service=~\"order-producer|dlt-operations\"}[$__rate_interval]))) or vector(0)",
+          "expr": "histogram_quantile(0.95, sum by (service,le) (rate(http_server_requests_seconds_bucket{service=~\"order-producer|dlt-operations\"}[$__rate_interval])))",
           "legendFormat": "{{service}} p95",
           "refId": "A"
         }
@@ -418,7 +437,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\",status=~\"5..\"}[$__rate_interval])) or vector(0)",
+          "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"order-producer|dlt-operations\",status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{service}} 5xx",
           "refId": "A"
         }
@@ -531,7 +550,7 @@
     "list": []
   },
   "time": {
-    "from": "now-30m",
+    "from": "now-5m",
     "to": "now"
   },
   "timepicker": {},

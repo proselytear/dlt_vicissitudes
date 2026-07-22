@@ -11,6 +11,7 @@ public record DltIncident(
         UUID eventId,
         UUID orderId,
         String eventType,
+        String originalKey,
         String originalTopic,
         int originalPartition,
         long originalOffset,
@@ -22,6 +23,7 @@ public record DltIncident(
         String exceptionStacktrace,
         ErrorCategory errorCategory,
         byte[] rawPayload,
+        String payloadFingerprint,
         Instant firstFailureAt,
         Instant lastFailureAt,
         String producerService,
@@ -39,6 +41,7 @@ public record DltIncident(
         String replayStatus,
         int replayAttempts,
         Instant replayLockedUntil,
+        UUID activeReplayId,
         String resolution,
         Instant resolvedAt
 ) {

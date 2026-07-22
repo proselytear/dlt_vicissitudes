@@ -11,7 +11,7 @@ observable behavior выбирается versioned config, поэтому live s
 | 02 | `demo/02-permanent-error-useless-retry` | intentional wrong retry classification |
 | 03 | `demo/03-blocking-retry-partition-lag` | partition blockage and lag |
 | 04 | `demo/04-non-blocking-retry-ordering-tradeoff` | retry topics, ordering loss |
-| 05 | `demo/05-dlt-main-consumer-recovers` | bounded exhaustion → DLT |
+| 05 | `demo/05-dlt-main-consumer-recovers` | permanent technical failure → immediate DLT |
 | 06 | `demo/06-dlt-cemetery-business-gap` | technical health vs business health |
 | 07 | `demo/07-error-classification` | category-specific routing |
 | 08 | `demo/08-deserialization-before-listener` | ErrorHandlingDeserializer/raw bytes |

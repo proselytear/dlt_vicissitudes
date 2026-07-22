@@ -22,7 +22,7 @@ services:
     hostname: kafka
     restart: unless-stopped
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_NODE_ID: 1
@@ -55,7 +55,7 @@ services:
     image: postgres:18.4-alpine3.24
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:15432:5432"
     environment:
       POSTGRES_DB: dlt_lab
       POSTGRES_USER: dlt
@@ -79,7 +79,7 @@ services:
       - --topic.filter=.*
       - --group.filter=.*
     ports:
-      - "9308:9308"
+      - "127.0.0.1:9308:9308"
     depends_on:
       kafka:
         condition: service_healthy
@@ -97,7 +97,7 @@ services:
     environment:
       DATA_SOURCE_NAME: postgresql://dlt:dlt@postgres:5432/dlt_lab?sslmode=disable
     ports:
-      - "9187:9187"
+      - "127.0.0.1:9187:9187"
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,7 +117,7 @@ services:
       - -target=all
       - -config.file=/etc/mimir/mimir.yml
     ports:
-      - "9009:9009"
+      - "127.0.0.1:9009:9009"
     volumes:
       - ./infrastructure/mimir/mimir.yml:/etc/mimir/mimir.yml:ro
       - ./infrastructure/mimir/rules:/etc/mimir/rules:ro
@@ -132,7 +132,7 @@ services:
     command:
       - -config.file=/etc/loki/loki.yml
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     volumes:
       - ./infrastructure/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -147,7 +147,7 @@ services:
       - -target=all
       - -config.file=/etc/tempo/tempo.yml
     ports:
-      - "3200:3200"
+      - "127.0.0.1:3200:3200"
     volumes:
       - ./infrastructure/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempo-data:/var/tempo
@@ -167,9 +167,9 @@ services:
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     ports:
-      - "12345:12345"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:12345:12345"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - ./infrastructure/alloy/healthcheck.sh:/etc/alloy/healthcheck.sh:ro
@@ -197,7 +197,7 @@ services:
       context: .
       dockerfile: apps/provider-simulator/Dockerfile
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     depends_on:
       alloy:
         condition: service_healthy
@@ -214,7 +214,7 @@ services:
       context: .
       dockerfile: apps/order-producer/Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       kafka:
         condition: service_healthy
@@ -240,7 +240,7 @@ services:
       SPRING_DATASOURCE_USERNAME: dlt
       SPRING_DATASOURCE_PASSWORD: dlt
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
     depends_on:
       postgres:
         condition: service_healthy
@@ -267,7 +267,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: dlt
       GRAFANA_PUBLIC_URL: http://localhost:3000
     ports:
-      - "8082:8082"
+      - "127.0.0.1:8082:8082"
     depends_on:
       postgres:
         condition: service_healthy
@@ -294,7 +294,7 @@ services:
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_UNIFIED_ALERTING_ENABLED: "true"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro

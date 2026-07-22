@@ -46,14 +46,14 @@ async function applyReplay(id){const dry=dryRuns[id];if(!dry||dry.status!=='READ
 async function assign(id){const owner=prompt('Owner team','payments-oncall');if(owner)await action(id,'assign',{ownerTeam:owner,sla:'PT5M'})}
 async function load(){
  const [summary,items]=await Promise.all([json(`${api}/incidents/summary`),json(`${api}/incidents?unresolvedOnly=false`)]);
- document.querySelector('#summary').innerHTML=[['Unresolved',summary.unresolved],['Oldest, sec',summary.oldestUnresolvedAgeSeconds],['SLA breached',summary.slaBreached],['Without owner',summary.withoutOwner],['Ready',summary.readyForReplay]].map(([k,v])=>`<div class="card"><strong>${esc(v)}</strong><span>${k}</span></div>`).join('');
+ document.querySelector('#summary').innerHTML=[['Unresolved',summary.unresolved],['Oldest, sec',summary.oldestUnresolvedAgeSeconds],['SLA breached',summary.slaBreached],['Without owner',summary.withoutOwner],['Safe-ready (fix assumed)',summary.safeReplayReadyAssumingFixConfirmed]].map(([k,v])=>`<div class="card"><strong>${esc(v)}</strong><span>${k}</span></div>`).join('');
  document.querySelector('#incidents').innerHTML=items.length?items.map(i=>`<tr>
   <td><code>${esc(i.eventId)}</code><br><span>${esc(i.orderId)}</span><br>${esc(i.eventType)}</td>
   <td>${esc(i.originalTopic)}<br>p${i.originalPartition} @ ${i.originalOffset}<br><small>${esc(i.originalConsumerGroup)} · delivery ${esc(i.deliveryAttempt)}<br>${esc(i.originalTimestamp)}</small></td>
   <td><strong>${esc(i.errorCategory)}</strong><br>${esc(i.exceptionClass)}<br><small>${esc(i.exceptionMessage)}</small><br><em>${esc(i.businessImpact)}</em></td>
   <td>${i.ageSeconds}s<br><span class="${i.slaState==='BREACHED'?'breached':'within'}">${esc(i.slaState)}</span><br><small>first: ${esc(i.firstFailureAt)}<br>deadline: ${esc(i.slaDeadline)}</small></td>
   <td>${esc(i.ownerTeam)}<br><button onclick="assign('${i.incidentId}')">assign</button></td>
-  <td>${esc(i.replayStatus)}<br>attempts: ${i.replayAttempts}<br>ready: ${esc(i.replayReady)}</td>
+  <td>${esc(i.replayStatus)}<br>attempts: ${i.replayAttempts}<br>safe-ready (fix assumed): ${esc(i.safeReplayReadyAssumingFixConfirmed)}</td>
   <td><button onclick="dryRun('${i.incidentId}')">dry-run</button><button onclick="applyReplay('${i.incidentId}')" ${dryRuns[i.incidentId]?.status==='READY'?'':'disabled'}>replay</button>${i.errorCategory==='PARTIAL_SIDE_EFFECT'?`<button onclick="confirm('Provider capture проверен?')&&action('${i.incidentId}','reconcile',{resolution:'Provider capture verified in backoffice'})">reconcile capture</button>`:''}<br><small>${dryRuns[i.incidentId]?`${esc(dryRuns[i.incidentId].status)}: ${esc((dryRuns[i.incidentId].blockers||[]).join('; ')||'no blockers')}`:'dry-run required'}</small><br><a class="button" href="${api}/incidents/${i.incidentId}/payload">payload</a><a class="button" href="${api}/incidents/${i.incidentId}/trace" target="_blank">trace</a><a class="button" href="${api}/incidents/${i.incidentId}/trace?target=logs" target="_blank">logs</a></td>
  </tr>`).join(''):'<tr><td class="empty" colspan="7">No DLT incidents</td></tr>';
 }

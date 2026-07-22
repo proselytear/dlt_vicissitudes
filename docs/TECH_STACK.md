@@ -2,10 +2,11 @@
 
 Version snapshot: **2026-07-21**.
 
-The lab uses one Spring Boot bill of materials as the source of truth for JVM
-dependencies and exact, non-floating container tags for infrastructure. The
-four application images are built from the repository root, use the Gradle
-wrapper, and run as UID/GID `10001`.
+The Spring Boot bill of materials is the primary source of application
+dependency versions. Testcontainers test dependencies use a separately pinned
+BOM. Infrastructure uses exact, non-floating container tags. The four
+application images are built from the repository root, use the Gradle wrapper,
+and run as UID/GID `10001`.
 
 ## JVM and build baseline
 
@@ -26,9 +27,11 @@ wrapper, and run as UID/GID `10001`.
 | OpenTelemetry Java | 1.62.0 | `io.opentelemetry:opentelemetry-exporter-otlp` |
 | Testcontainers | 2.0.5 | `testcontainers-junit-jupiter`, `testcontainers-kafka`, `testcontainers-postgresql` |
 
-Application dependencies intentionally omit versions. The Boot plugin together
-with `io.spring.dependency-management` imports the Boot BOM. The applications
-use these Boot 4 starters where applicable:
+Application dependencies covered by Spring Boot intentionally omit versions.
+The Boot plugin together with `io.spring.dependency-management` imports the Boot
+BOM. Testcontainers modules omit individual versions because the separately
+pinned Testcontainers BOM supplies them. The applications use these Boot 4
+starters where applicable:
 
 - `org.springframework.boot:spring-boot-starter-webmvc`
 - `org.springframework.boot:spring-boot-starter-kafka`
@@ -73,13 +76,13 @@ Testcontainers 2 uses the relocated classes
 | Java build | `eclipse-temurin:25.0.3_9-jdk-noble` | Matches the Java 25 toolchain |
 | Java runtime | `eclipse-temurin:25.0.3_9-jre-noble` | Smaller runtime with the same Temurin patch |
 | Kafka | `apache/kafka:4.2.1` | Matches the Boot-managed Kafka client and runs KRaft |
-| PostgreSQL | `postgres:18.4-alpine3.24` | Current PostgreSQL 18 security/bug-fix release |
-| Grafana | `grafana/grafana:13.1.1` | Current stable OSS image; not the retired `grafana/grafana-oss` image |
+| PostgreSQL | `postgres:18.4-alpine3.24` | Repository-pinned and tested PostgreSQL 18 patch snapshot |
+| Grafana | `grafana/grafana:13.1.1` | Repository-pinned and tested OSS image; not `grafana/grafana-oss` |
 | Alloy | `grafana/alloy:v1.18.0` | Collector for logs, metrics, and OTLP traces |
 | Mimir | `grafana/mimir:3.1.3` | Prometheus-compatible metrics backend |
 | Loki | `grafana/loki:3.7.3` | Log backend; Promtail is removed from the 3.7 line |
-| Tempo | `grafana/tempo:3.0.2` | Latest 3.0 patch including its security rebuild |
-| k6 | `grafana/k6:2.1.0` | Current stable load generator |
+| Tempo | `grafana/tempo:3.0.2` | Repository-pinned and tested Tempo 3 snapshot |
+| k6 | `grafana/k6:2.1.0` | Repository-pinned and tested semantic scenario runner |
 | Kafka exporter | `danielqsj/kafka-exporter:v1.9.0` | Consumer-group lag, offsets, partitions, and broker inventory |
 | PostgreSQL exporter | `prometheuscommunity/postgres-exporter:v0.19.1` | Database availability and session telemetry |
 
@@ -99,7 +102,7 @@ graceful shutdown, and expose a Docker health check against
 
 ## Deliberate version-skew decisions
 
-1. **Kafka broker 4.2.1, not the overall latest 4.3.1.** Spring Boot 4.1.0
+1. **Kafka broker 4.2.1 matches the repository dependency baseline.** Spring Boot 4.1.0
    manages `kafka-clients:4.2.1`. A matching broker makes protocol behaviour
    deterministic for the demo. Kafka 4 is KRaft-only; no ZooKeeper is used.
 2. **One Boot BOM, no per-library upgrades.** Framework, Spring Kafka,
@@ -118,7 +121,7 @@ graceful shutdown, and expose a Docker health check against
    `-o experimental-prometheus-rw` with
    `K6_PROMETHEUS_RW_SERVER_URL=http://mimir:9009/api/v1/push`; validate this
    path when upgrading k6.
-6. **Tags are stable inputs, not immutable identities.** For release-grade
+6. **Container image version tags are pinned inputs, not immutable identities.** For release-grade
    reproduction, additionally pin registry index digests and refresh those
    pins after reviewed security rebuilds.
 

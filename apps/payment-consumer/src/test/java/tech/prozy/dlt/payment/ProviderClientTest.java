@@ -85,13 +85,40 @@ class ProviderClientTest {
             ProviderClient client = new ProviderClient(
                     RestClient.builder(),
                     ObservationRegistry.create(),
-                    new DemoProperties(13, "blocking", 2, true, 3),
+                    new DemoProperties(13, "blocking", 2, true),
                     "http://localhost:" + provider.getAddress().getPort()
             );
 
             assertThatThrownBy(() -> client.capture(EventFixtures.validEvent()))
                     .isInstanceOf(ProviderSucceededButConsumerFailedException.class)
                     .hasMessageContaining("orderId does not match");
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    @Test
+    void unreadableHttpSuccessIsTreatedAsAnUnknownPartialSideEffect() throws IOException {
+        HttpServer provider = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        provider.createContext("/api/provider/payments/capture", exchange -> {
+            byte[] body = "{not-json".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        provider.start();
+
+        try {
+            ProviderClient client = new ProviderClient(
+                    RestClient.builder(), ObservationRegistry.create(),
+                    new DemoProperties(13, "blocking", 2, true),
+                    "http://localhost:" + provider.getAddress().getPort());
+
+            assertThatThrownBy(() -> client.capture(EventFixtures.validEvent()))
+                    .isInstanceOf(ProviderSucceededButConsumerFailedException.class)
+                    .hasMessageContaining("could not be decoded")
+                    .hasCauseInstanceOf(org.springframework.web.client.RestClientException.class);
         } finally {
             provider.stop(0);
         }
@@ -109,7 +136,7 @@ class ProviderClientTest {
         try {
             ProviderClient client = new ProviderClient(
                     RestClient.builder(), ObservationRegistry.create(),
-                    new DemoProperties(13, "blocking", 2, true, 3),
+                    new DemoProperties(13, "blocking", 2, true),
                     "http://localhost:" + provider.getAddress().getPort());
 
             assertThatThrownBy(() -> client.capture(EventFixtures.validEvent()))

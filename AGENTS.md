@@ -20,7 +20,7 @@ Kafka offset, подтверждение отправки producer-ом и ус�
 - `libs/*` — контракты событий, общие средства Kafka/наблюдаемости и тестовая поддержка.
 - `infrastructure/postgres/migrations` — Flyway-миграции только добавляются; существующую миграцию не
   переписывать после публикации.
-- `infrastructure/grafana/dashboards` — 13 автоматически загружаемых дашбордов; JSON является частью
+- `infrastructure/grafana/dashboards` — 14 автоматически загружаемых дашбордов; JSON является частью
   проверяемого контракта.
 - `load/k6` — 14 однопользовательских функциональных сценариев. Это не нагрузочное тестирование.
 - `demo-stage.env` и `docs/BRANCH.md` — поведение конкретной ветки. `docs/BRANCH.md` обязан совпадать с
@@ -111,7 +111,7 @@ Kafka offset, подтверждение отправки producer-ом и ус�
    make smoke
    ```
 
-   Проверяет topics, Flyway V1–V6, schema, datasources, 13 dashboards, 18 alerts, metrics, happy path,
+   Проверяет topics, Flyway V1–V6, schema, datasources, 14 dashboards, 23 alerts, metrics, happy path,
    Loki→Tempo correlation и exemplars.
 
 5. Профильный failure-сценарий активной ветки:

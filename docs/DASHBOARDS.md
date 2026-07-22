@@ -27,6 +27,12 @@
     durable indexer quarantine и safety signals.
 13. `13-trace-log-correlation.json` — failed/replay traces and correlated Loki logs. Incident/replay panel
     отфильтровывает обычный application traffic и оставляет записи с `dltIncidentId` или `replayId`.
+14. `14-alert-overview.json` — полный список versioned Mimir rules, включая inactive rules, текущие critical/
+    warning/pending counts и pending/firing history. Root link открывает Grafana Alerting с expressions и instances.
+
+Dashboard 14 использует native `alertlist` как полный каталог и synthetic `ALERTS` только для активных состояний.
+`ALERTS` существует лишь для pending/firing instances, поэтому отсутствие series нельзя трактовать как отсутствие
+самого правила. Источник истины и runbook: [ALERTS.md](ALERTS.md).
 
 Dashboard 05 должен читаться слева направо: lag/throughput нормализовались → DLT ingress вырос → business
 unresolved/oldest age выросли. Нельзя заменять business panels Kafka-only signals.

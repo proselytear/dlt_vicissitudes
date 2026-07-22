@@ -1,1 +1,434 @@
-{"annotations":{"list":[]},"editable":true,"graphTooltip":1,"links":[{"asDropdown":false,"icon":"external link","includeVars":false,"keepTime":true,"tags":[],"targetBlank":false,"title":"Trace / log correlation","tooltip":"Open trace and log evidence","type":"link","url":"/d/dlt-13-correlation"}],"panels":[{"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":7,"w":24,"x":0,"y":0},"id":1,"options":{"content":"# Managed DLT lifecycle\n\n**receive → deserialize → validate → classify → bounded retry / rejection / DLT incident → owner + SLA → controlled replay → idempotency → audit**\n\nKafka offset recovery is shown separately from business completion.","mode":"markdown"},"title":"Reference architecture contract","type":"text"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"ops"},"overrides":[]},"gridPos":{"h":8,"w":12,"x":0,"y":7},"id":2,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum(rate(business_events_received_total[$__rate_interval])) or vector(0)","legendFormat":"received","refId":"A"},{"expr":"sum(rate(business_events_completed_total[$__rate_interval])) or vector(0)","legendFormat":"completed","refId":"B"},{"expr":"sum(rate(business_events_rejected_total[$__rate_interval])) or vector(0)","legendFormat":"rejected","refId":"C"},{"expr":"sum(rate(dlt_ingress_total[$__rate_interval])) or vector(0)","legendFormat":"DLT incident","refId":"D"}],"title":"Business lifecycle routes","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{"unit":"percentunit","min":0,"max":1},"overrides":[]},"gridPos":{"h":8,"w":12,"x":12,"y":7},"id":3,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum(rate(business_events_completed_total[$__rate_interval])) / clamp_min(sum(rate(business_events_received_total[$__rate_interval])), 0.001)","legendFormat":"business completion","refId":"A"}],"title":"End-to-end business completion ratio","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":12,"x":0,"y":15},"id":4,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max by (job) (up{job=~\"spring-apps|kafka-exporter|postgres-exporter|observability\"}) or vector(0)","legendFormat":"{{job}} up","refId":"A"},{"expr":"kafka_brokers or vector(0)","legendFormat":"Kafka brokers","refId":"B"},{"expr":"pg_up or vector(0)","legendFormat":"PostgreSQL exporter DB up","refId":"C"}],"title":"Reference stack health","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":12,"x":12,"y":15},"id":5,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"sum by (client,server) (rate(traces_service_graph_request_total[$__rate_interval])) or vector(0)","legendFormat":"{{client}} → {{server}}","refId":"A"}],"title":"Tempo-generated service graph request rate","type":"timeseries"},{"datasource":{"type":"prometheus","uid":"mimir"},"fieldConfig":{"defaults":{},"overrides":[]},"gridPos":{"h":8,"w":24,"x":0,"y":23},"id":6,"options":{"legend":{"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"mode":"multi","sort":"desc"}},"targets":[{"expr":"max(dlt_unresolved_records{owner_state=\"all\"}) or vector(0)","legendFormat":"unresolved incidents","refId":"A"},{"expr":"max(dlt_oldest_unresolved_age_seconds) or vector(0)","legendFormat":"oldest age seconds","refId":"B"},{"expr":"sum(increase(dlt_replay_success_total[$__rate_interval])) or vector(0)","legendFormat":"successful recovery","refId":"C"},{"expr":"sum(increase(provider_duplicate_captures_total[$__rate_interval])) or vector(0)","legendFormat":"duplicate side effects","refId":"D"}],"title":"Managed incident recovery and safety","type":"timeseries"}],"refresh":"5s","schemaVersion":42,"tags":["dlt-demo","reference"],"templating":{"list":[]},"time":{"from":"now-30m","to":"now"},"timepicker":{},"timezone":"browser","title":"12 Final Reference Architecture","uid":"dlt-12-reference","version":1}
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Trace / log correlation",
+      "tooltip": "Open trace and log evidence",
+      "type": "link",
+      "url": "/d/dlt-13-correlation"
+    }
+  ],
+  "panels": [
+    {
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "content": "# Managed DLT lifecycle\n\n**receive → deserialize → validate → classify → bounded retry / rejection / DLT incident → owner + SLA → controlled replay → idempotency → audit**\n\nKafka offset recovery is shown separately from business completion.",
+        "mode": "markdown"
+      },
+      "title": "Reference architecture contract",
+      "type": "text"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "business rejection outbox pending"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(business_events_received_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "received",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(business_events_completed_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "completed",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(business_events_rejected_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "rejected",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(rate(dlt_ingress_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "DLT incident",
+          "refId": "D"
+        },
+        {
+          "expr": "sum(rate(business_rejection_published_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business rejection published",
+          "refId": "E"
+        },
+        {
+          "expr": "business_rejection_outbox_pending",
+          "legendFormat": "business rejection outbox pending",
+          "refId": "F"
+        },
+        {
+          "expr": "sum(rate(business_rejection_publish_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business rejection Kafka send failures",
+          "refId": "G"
+        },
+        {
+          "expr": "sum(rate(business_rejection_publish_state_uncertain_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "business rejection publish state uncertain",
+          "refId": "H"
+        }
+      ],
+      "title": "Business lifecycle routes and rejection outbox",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_max(sum(rate(business_events_completed_total[$__rate_interval])) / clamp_min(sum(rate(business_events_received_total[$__rate_interval])), 0.001), 1)",
+          "legendFormat": "business completion",
+          "refId": "A"
+        }
+      ],
+      "title": "End-to-end business completion ratio",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "up{job=~\"spring-apps|kafka-exporter|postgres-exporter|observability\"}",
+          "legendFormat": "{{job}} / {{service}} up",
+          "refId": "A"
+        },
+        {
+          "expr": "kafka_brokers",
+          "legendFormat": "Kafka brokers",
+          "refId": "B"
+        },
+        {
+          "expr": "pg_up",
+          "legendFormat": "PostgreSQL exporter DB up",
+          "refId": "C"
+        },
+        {
+          "expr": "clamp_min(4 - (count(up{job=\"spring-apps\"}) or vector(0)), 0)",
+          "legendFormat": "missing Spring targets",
+          "refId": "D"
+        },
+        {
+          "expr": "clamp_min(4 - (count(up{job=\"observability\"}) or vector(0)), 0)",
+          "legendFormat": "missing observability targets",
+          "refId": "E"
+        },
+        {
+          "expr": "clamp_min(1 - (count(up{job=\"kafka-exporter\"}) or vector(0)), 0)",
+          "legendFormat": "missing Kafka exporter target",
+          "refId": "F"
+        },
+        {
+          "expr": "clamp_min(1 - (count(up{job=\"postgres-exporter\"}) or vector(0)), 0)",
+          "legendFormat": "missing PostgreSQL exporter target",
+          "refId": "G"
+        }
+      ],
+      "title": "Per-service health and missing telemetry targets",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (client,server) (rate(traces_service_graph_request_total[$__rate_interval]))",
+          "legendFormat": "{{client}} → {{server}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tempo-generated service graph request rate",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "replay publish ACKed, audit failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(dlt_unresolved_records{owner_state=\"all\"}) or vector(0)",
+          "legendFormat": "unresolved incidents",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (source) (increase(business_recovery_confirmed_total[$__rate_interval]))",
+          "legendFormat": "{{source}} confirmed",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(increase(dlt_replay_published_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "replay published (not confirmed)",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(increase(provider_duplicate_captures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "duplicate side effects",
+          "refId": "D"
+        },
+        {
+          "expr": "sum(increase(dlt_publish_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "DLT publish failures",
+          "refId": "E"
+        },
+        {
+          "expr": "sum(increase(dlt_index_quarantined_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "new indexer quarantines",
+          "refId": "F"
+        },
+        {
+          "expr": "sum(kafka_topic_partition_current_offset{topic=\"dlt-indexer-quarantine\"} >= 0) or vector(0)",
+          "legendFormat": "durable cumulative quarantine head",
+          "refId": "G"
+        },
+        {
+          "expr": "sum(increase(dlt_index_quarantine_publish_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "quarantine publish failures",
+          "refId": "H"
+        },
+        {
+          "expr": "sum(increase(dlt_replay_audit_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "replay publish ACKed, audit failed",
+          "refId": "I"
+        }
+      ],
+      "title": "Managed recovery states and safety",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(dlt_oldest_unresolved_age_seconds) or vector(0)",
+          "legendFormat": "oldest unresolved incident",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest unresolved incident age",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 42,
+  "tags": [
+    "dlt-demo",
+    "reference"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "12 Final Reference Architecture",
+  "uid": "dlt-12-reference",
+  "version": 1
+}

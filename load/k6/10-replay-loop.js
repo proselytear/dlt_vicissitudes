@@ -2,7 +2,6 @@ import { check } from 'k6';
 import { scenarioOptions } from './lib/config.js';
 import {
     dltMetrics,
-    metricValue,
     metricTotal,
     prepareDemo,
     publishDemoEvent,

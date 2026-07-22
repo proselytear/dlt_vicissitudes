@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
@@ -50,7 +51,8 @@ public class PaymentMetrics {
         this.repository = repository;
         received = registry.counter("payment.events.received", "event_type", "ORDER_CONFIRMED");
         completed = registry.counter("payment.events.completed", "event_type", "ORDER_CONFIRMED");
-        businessCompleted = registry.counter("business.events.completed", "event_type", "ORDER_CONFIRMED");
+        businessCompleted = registry.counter("business.events.completed", "event_type", "ORDER_CONFIRMED",
+                "completion_source", "consumer");
         rejected = registry.counter("business.events.rejected", "event_type", "ORDER_CONFIRMED");
         duplicates = registry.counter("inbox.duplicates");
         outOfOrder = registry.counter("payment.out.of.order.detected");
@@ -64,16 +66,19 @@ public class PaymentMetrics {
         partitionBlockingEvents = registry.counter("payment.partition.blocking.events");
         Gauge.builder("payment.processing.inflight", inflight, AtomicLong::get).register(registry);
         Gauge.builder("payment.retry.inflight", retryStartedNanos, ConcurrentMap::size).register(registry);
-        Gauge.builder("business.events.unresolved", unresolved, AtomicLong::get).register(registry);
+        Gauge.builder("payment.inbox.unresolved.records", unresolved, AtomicLong::get).register(registry);
         Gauge.builder("orders.pending.payment", pending, AtomicLong::get).register(registry);
         Gauge.builder("payment.partition.blocked.seconds", partitionBlockedSeconds, AtomicLong::get)
                 .register(registry);
     }
 
     public Timer.Sample start() {
-        received.increment();
         inflight.incrementAndGet();
         return Timer.start(registry);
+    }
+
+    public void firstReceived() {
+        received.increment();
     }
 
     public void listenerAttempt(ConsumerRecord<?, ?> record) {
@@ -110,9 +115,9 @@ public class PaymentMetrics {
         inflight.decrementAndGet();
     }
 
-    public void attempt(ErrorCategory category, String retryMode, Throwable failure) {
-        registry.counter("payment.retry.attempts", "error_category", category.name(),
-                "retry_mode", normalizedRetryMode(retryMode),
+    public void processingFailureAttempt(ErrorCategory category, String retryMode, Throwable failure) {
+        registry.counter("payment.processing.failed.attempts", "error_category", category.name(),
+                "configured_retry_mode", normalizedRetryMode(retryMode),
                 "exception_family", exceptionFamily(failure)).increment();
     }
 
@@ -137,19 +142,26 @@ public class PaymentMetrics {
         registry.counter("kafka.raw.payload.dlt").increment();
     }
 
-    public void retryExhausted(ErrorCategory category) {
-        registry.counter("payment.retry.exhausted", "error_category", category.name()).increment();
+    public void terminalRecovery(ProducerRecord<?, ?> record, ErrorCategory category) {
+        if (deliveryAttempt(record) > 1 || record.topic().contains("-retry-")) {
+            registry.counter("payment.retry.exhausted", "error_category", category.name()).increment();
+        } else {
+            registry.counter("payment.recovery.immediate", "error_category", category.name()).increment();
+        }
+        retryFinished(retryKey(record));
     }
 
     public void failedDelivery(ConsumerRecord<?, ?> record) {
         String key = retryKey(record);
         long started = retryStartedNanos.computeIfAbsent(key, ignored -> System.nanoTime());
-        blockingStartedNanos.computeIfAbsent(key, ignored -> {
-            partitionBlockingEvents.increment();
-            return started;
-        });
-        partitionBlockedSeconds.set(Math.max(0,
-                TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started)));
+        if (!record.topic().contains("-retry-")) {
+            blockingStartedNanos.computeIfAbsent(key, ignored -> {
+                partitionBlockingEvents.increment();
+                return started;
+            });
+            partitionBlockedSeconds.set(Math.max(0,
+                    TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started)));
+        }
     }
 
     public void retryFailed(ConsumerRecord<?, ?> record) {
@@ -157,15 +169,21 @@ public class PaymentMetrics {
     }
 
     public void retryFinished(ConsumerRecord<?, ?> record) {
-        String key = retryKey(record);
+        retryFinished(retryKey(record));
+    }
+
+    public void deliveryRecovered(ConsumerRecord<?, ?> record) {
+        blockingStartedNanos.remove(retryKey(record));
+        refreshBlockedSeconds();
+    }
+
+    private void retryFinished(String key) {
         Long started = retryStartedNanos.remove(key);
         if (started != null) {
             retryDuration.record(System.nanoTime() - started, TimeUnit.NANOSECONDS);
         }
         blockingStartedNanos.remove(key);
-        if (blockingStartedNanos.isEmpty()) {
-            partitionBlockedSeconds.set(0);
-        }
+        refreshBlockedSeconds();
     }
 
     public void retryTopicRecord() {
@@ -188,7 +206,19 @@ public class PaymentMetrics {
         if (record.value() instanceof OrderConfirmedEvent event && event.eventId() != null) {
             return event.eventId().toString();
         }
+        String eventId = textHeader(record.headers().lastHeader("event-id"));
+        if (eventId != null) {
+            return eventId;
+        }
         return record.topic() + '-' + record.partition() + '-' + record.offset();
+    }
+
+    private String retryKey(ProducerRecord<?, ?> record) {
+        if (record.value() instanceof OrderConfirmedEvent event && event.eventId() != null) {
+            return event.eventId().toString();
+        }
+        String eventId = textHeader(record.headers().lastHeader("event-id"));
+        return eventId == null ? record.topic() + '-' + record.partition() : eventId;
     }
 
     @Scheduled(fixedDelay = 5_000)
@@ -206,15 +236,40 @@ public class PaymentMetrics {
                 parseAttempt(record.headers().lastHeader(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS)));
     }
 
+    private int deliveryAttempt(ProducerRecord<?, ?> record) {
+        return Math.max(parseAttempt(record.headers().lastHeader(KafkaHeaders.DELIVERY_ATTEMPT)),
+                parseAttempt(record.headers().lastHeader(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS)));
+    }
+
+    private String textHeader(Header header) {
+        return header == null || header.value() == null
+                ? null : new String(header.value(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private void refreshBlockedSeconds() {
+        blockingStartedNanos.values().stream().min(Long::compareTo)
+                .ifPresentOrElse(started -> partitionBlockedSeconds.set(Math.max(0,
+                                TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started))),
+                        () -> partitionBlockedSeconds.set(0));
+    }
+
     private int parseAttempt(Header header) {
         if (header == null || header.value() == null) {
             return 1;
         }
-        if (header.value().length == 1) {
-            return Byte.toUnsignedInt(header.value()[0]);
+        String text = new String(header.value(), java.nio.charset.StandardCharsets.US_ASCII);
+        if (!text.isEmpty() && text.chars().allMatch(Character::isDigit)) {
+            try {
+                return Integer.parseInt(text);
+            } catch (NumberFormatException ignored) {
+                return 1;
+            }
         }
         if (header.value().length == Integer.BYTES) {
             return ByteBuffer.wrap(header.value()).getInt();
+        }
+        if (header.value().length == 1) {
+            return Byte.toUnsignedInt(header.value()[0]);
         }
         return 1;
     }
@@ -238,11 +293,12 @@ public class PaymentMetrics {
                 case "ProviderRateLimitException" -> "provider_rate_limit";
                 case "ProviderSucceededButConsumerFailedException" -> "partial_side_effect";
                 case "TransientDataAccessException", "CannotGetJdbcConnectionException",
-                        "CannotAcquireLockException", "SQLTransientException" -> "transient_storage";
+                        "CannotAcquireLockException", "StaleInboxLeaseException",
+                        "SQLTransientException" -> "transient_storage";
                 case "NegativeAmountException", "UnsupportedCurrencyException",
                         "OrderAlreadyPaidException" -> "business_rejection";
                 case "DeserializationException", "InvalidEventFormatException",
-                        "UnsupportedSchemaVersionException" -> "invalid_event";
+                        "UnsupportedSchemaVersionException", "EventIdentityConflictException" -> "invalid_event";
                 case "ReplayFailureException" -> "replay_failure";
                 default -> null;
             };

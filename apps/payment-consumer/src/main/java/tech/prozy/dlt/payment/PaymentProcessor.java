@@ -9,12 +9,10 @@ import org.apache.kafka.common.header.Header;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.stereotype.Service;
 import tech.prozy.dlt.contracts.OrderConfirmedEvent;
-import tech.prozy.dlt.contracts.Topics;
 import tech.prozy.dlt.kafka.DltHeaders;
 import tech.prozy.dlt.kafka.ErrorCategory;
 import tech.prozy.dlt.kafka.ErrorClassifier;
@@ -42,11 +40,10 @@ public class PaymentProcessor {
     private final ObservationRegistry observationRegistry;
     private final Tracer tracer;
     private final DemoProperties demo;
-    private final KafkaTemplate<Object, Object> forwardingTemplate;
 
     public PaymentProcessor(EventValidator validator, PaymentRepository repository, ProviderClient providerClient,
                             ErrorClassifier classifier, PaymentMetrics metrics, ObservationRegistry observationRegistry,
-                            Tracer tracer, DemoProperties demo, KafkaTemplate<Object, Object> forwardingTemplate) {
+                            Tracer tracer, DemoProperties demo) {
         this.validator = validator;
         this.repository = repository;
         this.providerClient = providerClient;
@@ -55,13 +52,13 @@ public class PaymentProcessor {
         this.observationRegistry = observationRegistry;
         this.tracer = tracer;
         this.demo = demo;
-        this.forwardingTemplate = forwardingTemplate;
     }
 
     @SuppressWarnings("try")
     public void process(ConsumerRecord<String, OrderConfirmedEvent> record) {
         OrderConfirmedEvent event = record.value();
         Timer.Sample sample = metrics.start();
+        ProcessingLease processingLease = new ProcessingLease();
         metrics.listenerAttempt(record);
         if (record.topic().contains("-retry-")) {
             metrics.retryTopicRecord();
@@ -72,7 +69,7 @@ public class PaymentProcessor {
                         .lowCardinalityKeyValue("outcome", "success").observe(() -> { });
                 ProcessResult result = Observation.createNotStarted("kafka.consume", observationRegistry)
                         .lowCardinalityKeyValue("topic", record.topic())
-                        .observe(() -> doProcess(record, event));
+                        .observe(() -> doProcess(record, event, processingLease));
                 if (result.completed()) {
                     metrics.complete(sample, record, result.completionDuration());
                 } else {
@@ -86,43 +83,62 @@ public class PaymentProcessor {
                 }
                 ErrorCategory category = Observation.createNotStarted("error.classify", observationRegistry)
                         .observe(() -> classifier.classify(failure));
-                metrics.failed(sample, category, failure);
-                metrics.attempt(category, demo.retryMode(), failure);
-                metrics.retryFailed(record);
+                RuntimeException reportedFailure = failure;
                 if (category == ErrorCategory.PARTIAL_SIDE_EFFECT) {
-                    Observation.createNotStarted("reconciliation.check", observationRegistry)
-                            .observe(() -> repository.requireReconciliation(event, failure));
-                    metrics.reconciliationRequired();
-                } else if (!(failure instanceof CannotAcquireLockException)) {
-                    repository.markFailure(event, failure, category);
+                    boolean created = Observation.createNotStarted("reconciliation.check", observationRegistry)
+                            .observe(() -> processingLease.token() != null
+                                    && repository.requireReconciliation(event, processingLease.token(), failure));
+                    if (created) {
+                        metrics.reconciliationRequired();
+                    } else {
+                        metrics.duplicate();
+                        metrics.retryFinished(record);
+                        log.info("Partial-side-effect signal arrived after terminal completion; skipped eventId={}",
+                                event.eventId());
+                        return;
+                    }
+                } else if (!(failure instanceof CannotAcquireLockException) && processingLease.token() != null) {
+                    if (!repository.markFailure(event, processingLease.token(), failure, category)) {
+                        reportedFailure = new StaleInboxLeaseException(event.eventId(), failure);
+                        category = classifier.classify(reportedFailure);
+                    }
                 }
+                metrics.failed(sample, category, reportedFailure);
+                metrics.processingFailureAttempt(category, demo.retryMode(), reportedFailure);
+                metrics.retryFailed(record);
                 try (TraceContextFields failureContext = TraceContextFields.put(tracer,
                         "errorCategory", category.name())) {
                     log.error("Payment processing failed category={} eventId={} orderId={}",
-                            category, event.eventId(), event.orderId(), failure);
+                            category, event.eventId(), event.orderId(), reportedFailure);
                 }
-                throw failure;
+                throw reportedFailure;
             }
         }
     }
 
     @SuppressWarnings("try")
-    private ProcessResult doProcess(ConsumerRecord<String, OrderConfirmedEvent> record, OrderConfirmedEvent event) {
+    private ProcessResult doProcess(ConsumerRecord<String, OrderConfirmedEvent> record, OrderConfirmedEvent event,
+                                    ProcessingLease processingLease) {
         Observation.createNotStarted("event.validate", observationRegistry)
                 .observe(() -> validator.validateTechnical(event));
 
         boolean unsafePartialReplay = demo.stage() == 9
                 && record.headers().lastHeader(DltHeaders.REPLAY_ID) != null;
-        PaymentRepository.AcquireResult acquire = Observation.createNotStarted("payment.inbox.acquire", observationRegistry)
+        PaymentRepository.Acquisition acquisition = Observation.createNotStarted(
+                        "payment.inbox.acquire", observationRegistry)
                 .observe(() -> repository.acquire(event, unsafePartialReplay));
-        if (acquire == PaymentRepository.AcquireResult.ALREADY_COMPLETED) {
+        if (acquisition.firstSeen()) {
+            metrics.firstReceived();
+        }
+        if (acquisition.result() == PaymentRepository.AcquireResult.ALREADY_COMPLETED) {
             metrics.duplicate();
             log.info("Duplicate event skipped eventId={} orderId={}", event.eventId(), event.orderId());
             return ProcessResult.withoutNewBusinessEffect();
         }
-        if (acquire == PaymentRepository.AcquireResult.LOCKED) {
+        if (acquisition.result() == PaymentRepository.AcquireResult.LOCKED) {
             throw new CannotAcquireLockException("Inbox event is locked by another delivery: " + event.eventId());
         }
+        processingLease.token(acquisition.lockToken());
 
         Duration completionDuration;
         try {
@@ -130,14 +146,23 @@ public class PaymentProcessor {
                     .lowCardinalityKeyValue("validation.type", "business")
                     .observe(() -> validator.validateBusiness(event));
             UUID paymentId = Observation.createNotStarted("payment.persist", observationRegistry)
-                    .observe(() -> repository.preparePayment(event, unsafePartialReplay));
+                    .observe(() -> repository.preparePayment(event, acquisition.lockToken(), unsafePartialReplay));
             if (unsafePartialReplay) {
                 log.warn("Stage 09 intentionally reopens partial side effect eventId={} orderId={}",
                         event.eventId(), event.orderId());
             }
             ProviderCaptureResponse response = providerClient.capture(event);
             try {
-                completionDuration = repository.complete(event, paymentId, response.providerOperationId());
+                PaymentRepository.CompletionResult completion = repository.complete(
+                        event, acquisition.lockToken(), paymentId, response.providerOperationId());
+                if (!completion.newlyCompleted()) {
+                    metrics.duplicate();
+                    return ProcessResult.withoutNewBusinessEffect();
+                }
+                completionDuration = completion.completionDuration();
+            } catch (StaleInboxLeaseException staleLease) {
+                throw new CannotAcquireLockException(
+                        "Inbox lease was lost after provider capture for event " + event.eventId(), staleLease);
             } catch (RuntimeException persistenceFailure) {
                 ProviderSucceededButConsumerFailedException partial =
                         new ProviderSucceededButConsumerFailedException(
@@ -154,8 +179,7 @@ public class PaymentProcessor {
             }
         } catch (NegativeAmountException | UnsupportedCurrencyException | OrderAlreadyPaidException rejection) {
             if (demo.stage() >= 7) {
-                repository.reject(event, rejection);
-                forwardingTemplate.send(Topics.BUSINESS_REJECTIONS, event.orderId().toString(), event).join();
+                repository.reject(event, acquisition.lockToken(), rejection);
                 metrics.rejection();
                 log.warn("Business rejection eventId={} orderId={} reason={}",
                         event.eventId(), event.orderId(), rejection.getClass().getSimpleName());
@@ -272,6 +296,18 @@ public class PaymentProcessor {
 
         private static ProcessResult withoutNewBusinessEffect() {
             return new ProcessResult(false, Duration.ZERO);
+        }
+    }
+
+    private static final class ProcessingLease {
+        private UUID token;
+
+        UUID token() {
+            return token;
+        }
+
+        void token(UUID token) {
+            this.token = token;
         }
     }
 }

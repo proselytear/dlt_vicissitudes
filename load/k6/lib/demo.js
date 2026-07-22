@@ -151,12 +151,6 @@ export function dltSummary() {
     return getJson(`${urls.dltOperations}/api/dlt/incidents/summary`, 'DLT summary snapshot').data;
 }
 
-export function metricValue(text, metricName) {
-    const expression = new RegExp(`^${metricName}(?:\\{[^}]*\\})?\\s+([0-9.eE+-]+)$`, 'm');
-    const match = expression.exec(text);
-    return match ? Number(match[1]) : null;
-}
-
 export function metricTotal(text, metricName) {
     const escaped = metricName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const expression = new RegExp(`^${escaped}(?:\\{[^}]*\\})?\\s+([0-9.eE+-]+)$`, 'gm');

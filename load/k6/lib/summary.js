@@ -9,14 +9,14 @@ export function demoSummary(data, stage) {
     const requests = value(data, 'http_reqs', 'count');
     const failedRate = value(data, 'http_req_failed', 'rate');
     const p95 = value(data, 'http_req_duration', 'p(95)');
-    const status = checksFailed === 0 && failedRate === 0 ? 'PASSED' : 'FAILED';
     return {
         stdout: [
             '',
-            `DLT Vicissitudes ${stage}: ${status}`,
+            `DLT Vicissitudes ${stage}: scenario summary`,
             `  checks: ${checksPassed} passed, ${checksFailed} failed`,
             `  HTTP requests: ${requests}, failed rate: ${(failedRate * 100).toFixed(2)}%`,
             `  HTTP p(95): ${Number(p95).toFixed(2)} ms`,
+            '  authoritative verdict: k6 process exit code and threshold output',
             '',
         ].join('\n'),
     };

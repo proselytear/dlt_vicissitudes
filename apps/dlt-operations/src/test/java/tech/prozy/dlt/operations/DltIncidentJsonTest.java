@@ -56,12 +56,12 @@ class DltIncidentJsonTest {
     private DltIncident incident(Instant firstFailureAt, Instant slaDeadline, Instant resolvedAt) {
         return new DltIncident(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "ORDER_CONFIRMED",
-                "order-events", 0, 42L, firstFailureAt.minusSeconds(5), "payment-consumer", 4,
+                "order-key", "order-events", 0, 42L, firstFailureAt.minusSeconds(5), "payment-consumer", 4,
                 "ExampleException", "failure", "ExampleException: failure\n\tat Example.run(Example.java:1)",
-                ErrorCategory.TRANSIENT, "{}".getBytes(), firstFailureAt, firstFailureAt,
+                ErrorCategory.TRANSIENT, "{}".getBytes(), "payload-fingerprint", firstFailureAt, firstFailureAt,
                 "order-producer", "1.0.0", "payment-consumer", "1.0.0", 1, "trace-id",
                 "dlt-operations", UUID.randomUUID(), UUID.randomUUID(), 2,
                 "payments-oncall", slaDeadline, "NOT_REQUESTED", 0,
-                null, null, resolvedAt);
+                null, null, null, resolvedAt);
     }
 }

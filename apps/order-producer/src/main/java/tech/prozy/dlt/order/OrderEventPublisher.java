@@ -98,6 +98,7 @@ public class OrderEventPublisher {
                     addCommonHeaders(record, eventId, orderId, scenario, 0, null);
                     rawTemplate.send(record).join();
                     rawPublished.incrementAndGet();
+                    publishedMetric.increment();
                     rawMetric.increment();
                     PublishedEvent result = new PublishedEvent(eventId, orderId, orderId, null,
                             scenario, 0, Instant.now());

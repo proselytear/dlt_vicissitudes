@@ -27,6 +27,9 @@ Publish получает `replay-id`, `replay-attempt`, `replay-source`, origina
 
 `PUBLISHED` — не успех. Scheduled reconciler закрывает incident как SUCCEEDED только после появления eventId в
 `processed_events`. Это отделяет подтверждение Kafka send от подтверждения бизнес-эффекта.
+Если Kafka ACK получен, но последующий DB audit transition не записался, replay получает
+`PUBLISHED_AUDIT_FAILED`: повторная отправка блокируется, а оператор сверяет replay ID, audit state и downstream
+evidence. Это отдельное окно неопределённости, а не обычный publish failure.
 Если между eligibility-check и consume изменилось business state и replay завершился явным
 `business_rejections`, scheduled reconciler переводит audit в `FAILED`, закрывает incident с
 `replay_status=FAILED` и увеличивает `dlt_replay_business_rejected_total`; такой исход не считается replay success.

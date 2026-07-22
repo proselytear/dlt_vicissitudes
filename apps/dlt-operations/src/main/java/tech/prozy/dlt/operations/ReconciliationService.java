@@ -26,10 +26,11 @@ public class ReconciliationService {
         DltIncident incident = repository.find(incidentId)
                 .orElseThrow(() -> new IncidentNotFoundException(incidentId));
         if (!incident.unresolved()) {
-            throw new IllegalStateException("Incident is already resolved: " + incidentId);
+            throw new IncidentStateConflictException("Incident is already resolved: " + incidentId);
         }
         if (incident.errorCategory() != ErrorCategory.PARTIAL_SIDE_EFFECT) {
-            throw new IllegalStateException("Only PARTIAL_SIDE_EFFECT incidents require provider reconciliation");
+            throw new IncidentStateConflictException(
+                    "Only PARTIAL_SIDE_EFFECT incidents require provider reconciliation");
         }
         ProviderCaptureEvidence evidence = Observation.createNotStarted("reconciliation.check", observationRegistry)
                 .lowCardinalityKeyValue("outcome", "provider-confirmed")

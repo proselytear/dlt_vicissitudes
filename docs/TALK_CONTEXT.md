@@ -59,31 +59,38 @@ HTTP command
 Технически валидны только полный payload, `ORDER_CONFIRMED` и `schemaVersion=1`; бизнес-инварианты lab —
 `amount >= 0` и `currency=RUB`.
 
-Бизнес-успех означает одновременно: payload разобран; invariants проверены; payment и inbox завершены;
-Provider capture подтверждён; `processed_events` содержит `eventId`; повторная delivery не создаёт второй capture.
-Kafka/PostgreSQL/Provider не образуют общей транзакции, поэтому стенд демонстрирует effectively-once business
-behavior, а не сквозное exactly-once.
+Для успешного пути полезная нагрузка разобрана, инварианты проверены, payment и inbox завершены, Provider capture
+подтверждён, `processed_events` содержит `eventId`, а повторная доставка не создаёт второй capture. Для
+бизнес-отклонения или компенсации завершение доказывается отдельным типизированным терминальным состоянием.
+Kafka/PostgreSQL/Provider не образуют общей транзакции, поэтому стенд демонстрирует effectively-once семантику
+бизнес-операции, а не сквозное exactly-once.
 
-## Драматургия: четыре акта
+## Драматургия: девять актов
 
-1. **Акт I — retry полезен, но не универсален (`00–02`).** Happy path задаёт критерий успеха; transient timeout
-   проходит на третьей delivery; permanent business error бессмысленно расходует retry budget.
-2. **Акт II — техническое восстановление имеет цену (`03–06`).** Blocking retry удерживает partition; retry
-   topics возвращают throughput ценой completion order; DLT освобождает main consumer; затем `lag=0` оказывается
-   совместим с растущим незавершённым бизнесом.
-3. **Акт III — ошибка определяет маршрут, replay создаёт новый риск (`07–10`).** Classification разводит четыре
-   workflow; deserialization падает до listener; наивный replay дублирует side effect; неизменённый payload
-   образует replay loop.
-4. **Акт IV — recovery становится продуктовым процессом (`11–13`).** Stateful inbox, Provider idempotency и guards
-   делают replay контролируемым; owner/SLA создают ответственность; финальная архитектура закрывает инцидент
-   лишь после подтверждения business effect.
+1. **Акт I — исходная точка (`00`).** Штатный путь задаёт проверяемый критерий бизнес-завершения.
+2. **Акт II — retry полезен, но не универсален (`01–02`).** Временный timeout проходит на третьей доставке,
+   постоянная бизнес-ошибка лишь расходует лимит повторов.
+3. **Акт III — повтор блокирует партицию (`03–04`).** Блокирующий retry удерживает offset; retry topics
+   возвращают пропускную способность ценой порядка завершения.
+4. **Акт IV — DLT изолирует ошибку (`05`).** Основной consumer продолжает работу после помещения проблемной
+   записи в DLT.
+5. **Акт V — DLT становится кладбищем (`06`).** `lag=0` совместим с растущим числом незавершённых
+   бизнес-инцидентов.
+6. **Акт VI — классификация определяет маршрут (`07`).** Временная, постоянная техническая, бизнес-ошибка и
+   неопределённый побочный эффект требуют разных процессов восстановления.
+7. **Акт VII — ошибка возникает до listener (`08`).** `ErrorHandlingDeserializer` сохраняет исходные байты и
+   контекст некорректного события.
+8. **Акт VIII — replay создаёт новый риск (`09–11`).** Наивный replay дублирует внешний эффект и образует цикл;
+   inbox, идемпотентность и предохранители делают повтор контролируемым.
+9. **Акт IX — восстановление становится операционным процессом (`12–13`).** Owner/SLA создают ответственность,
+   а итоговая архитектура закрывает инцидент только после доказанного бизнес-результата.
 
 ## Классы ошибок и политика
 
 | Категория | Примеры | Retry | Маршрут | Критерий восстановления |
 |---|---|---|---|---|
 | `TRANSIENT` | timeout, 503/429, transient SQL/lock | bounded retry/backoff | main или retry topics; exhaustion → DLT | зависимость снова отвечает, эффект подтверждён |
-| `PERMANENT_TECHNICAL` | broken JSON, unknown enum, schema 99 | нет | `order-events-dlt` / quarantine | payload/schema/code исправлены |
+| `PERMANENT_TECHNICAL` | broken JSON, unknown enum, schema 99 | нет | `order-events-dlt` | payload/schema/code исправлены |
 | `PERMANENT_BUSINESS` | negative amount, unsupported currency, already paid | нет | `order-events-business-rejections` | явное бизнес-решение |
 | `PARTIAL_SIDE_EFFECT` | Provider captured, response потерян | blind retry запрещён | `payment-processing-incidents` | внешнее состояние сверено, затем confirm/compensate |
 | `REPLAY_FAILURE` | controlled replay снова упал | auto-loop запрещён | replay attempt `FAILED`, incident остаётся | новый fix, новый dry-run и attempt budget |
@@ -92,10 +99,17 @@ Classifier использует тип exception, а не message. Полная 
 [ERROR_CLASSIFICATION.md](ERROR_CLASSIFICATION.md); состав сохраняемого DLT record — в
 [DLT_CONTRACT.md](DLT_CONTRACT.md).
 
+`dlt-indexer-quarantine` не является альтернативным маршрутом постоянной технической ошибки. Туда попадает
+запись DLT только если DLT Operations не смог сохранить индекс после исчерпания ограниченных повторов постоянной
+ошибки индексирования; временная недоступность БД повторяется без лимита. Ошибка публикации в quarantine
+учитывается отдельно и не считается успешным восстановлением.
+
 ## Воспроизводимая карта 14 этапов
 
-Ветки линейны, `main` соответствует stage 13, tags `talk-step-00`…`talk-step-13` служат rehearsal anchors.
-Каждый `make demo-XX` проверяет активную ветку/runtime stage, очищает state и запускает указанный k6-файл.
+Теги `talk-step-00`…`talk-step-13` сохраняют первоначальные линейные снимки для репетиции. Поддерживаемые
+ветки `demo/*` содержат общие merge-коммиты и не обязаны оставаться линейными; `main` соответствует этапу 13 и
+должен содержать то же дерево файлов, что `demo/13-final-reference`. Каждый `make demo-XX` проверяет активную
+ветку и этап работающего стенда, очищает данные и запускает указанный k6-файл.
 
 | Stage | Git-ветка | k6 / Make target | Основное доказательство |
 |---:|---|---|---|
@@ -155,15 +169,18 @@ Exact команды, панели и текст спикера находятс
 > Replay — это повторный бизнес-вызов,
 > а не копирование сообщения между топиками.
 
-На mature stages `11+` перед publish проверяются: incident unresolved; fix подтверждён; payload читается;
+На этапах `11+` перед публикацией проверяются: инцидент не закрыт; исправление подтверждено; payload читается;
 `schemaVersion=1`; возраст не больше 30 дней; effect ещё не подтверждён в `processed_events`; partial side effect
-направлен в reconciliation; lineage attempt budget не исчерпан; lock свободен; owner назначен на operational
-stage; Provider подтверждает idempotency; rate limiter разрешает publish.
+направлен в reconciliation; lineage attempt budget не исчерпан; lock свободен; Provider подтверждает
+идемпотентность; rate limiter разрешает публикацию. Обязательный owner добавляется только на этапе 12+.
 
 Dry-run и publish получают audit row. Controlled publish идёт в `order-events-replay` с `replay-id`, attempt,
-source и original provenance. Статус `PUBLISHED` означает только Kafka send. `SUCCEEDED` появляется после
-`processed_events`; новое падение становится `REPLAY_FAILURE`, не запускает auto-loop. Partial side effect
-закрывается отдельным `POST /api/dlt/incidents/{id}/reconcile` только после совпавшего Provider evidence.
+source и исходные provenance. Статус `PUBLISHED` означает только отправку в Kafka. `SUCCEEDED` появляется после
+`processed_events`; новое падение становится `REPLAY_FAILURE`, не запускает автоматический цикл.
+`PUBLISH_UNKNOWN` фиксирует неоднозначный результат публикации, а `PUBLISHED_AUDIT_FAILED` — подтверждённую
+отправку в Kafka при неудаче последующей записи аудита; оба состояния требуют сверки по доказательствам вместо
+слепой повторной отправки. Неопределённый побочный эффект закрывается отдельным
+`POST /api/dlt/incidents/{id}/reconcile` только после совпавших данных Provider.
 Исчерпывающие guards, terminal outcomes и reconciliation — в [REPLAY_MODEL.md](REPLAY_MODEL.md).
 
 ## Обязательные формулировки спикера

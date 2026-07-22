@@ -414,11 +414,11 @@ def main() -> int:
             options = alert_list.get("options", {})
             if datasource_uid(alert_list.get("datasource")) != "mimir":
                 errors.append("14-alert-overview.json: alertlist datasource must be Mimir")
-            if options.get("datasource") != "mimir":
-                errors.append("14-alert-overview.json: alertlist options must select the Mimir datasource")
+            if options.get("datasource") != "Mimir":
+                errors.append("14-alert-overview.json: alertlist options must select datasource name Mimir")
             if options.get("dashboardAlerts") is not False:
                 errors.append("14-alert-overview.json: alertlist must include non-dashboard Mimir rules")
-            if options.get("showAlertsWithZeroInstances") is not True:
+            if options.get("showInactiveAlerts") is not True:
                 errors.append("14-alert-overview.json: alertlist must show rules with zero instances")
             if not isinstance(options.get("maxItems"), int) or options["maxItems"] < len(alert_names):
                 errors.append(

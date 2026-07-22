@@ -14,16 +14,21 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tech.prozy.dlt.contracts.Topics;
 import tech.prozy.dlt.contracts.OrderConfirmedEvent;
+import tech.prozy.dlt.contracts.OrderConfirmedEventFingerprint;
 import tech.prozy.dlt.contracts.OrderEventType;
 import tech.prozy.dlt.kafka.ErrorCategory;
 import tech.prozy.dlt.kafka.exception.ProviderSucceededButConsumerFailedException;
+import tech.prozy.dlt.kafka.exception.EventIdentityConflictException;
 import tech.prozy.dlt.testsupport.EventFixtures;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -41,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentFlowIntegrationTest {
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka-native:4.2.1");
@@ -65,6 +71,12 @@ class PaymentFlowIntegrationTest {
 
     @Autowired
     PaymentRepository repository;
+
+    @Autowired
+    BusinessRejectionOutboxRepository outboxRepository;
+
+    @Autowired
+    ObjectMapper objectMapper;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -117,24 +129,27 @@ class PaymentFlowIntegrationTest {
     void repositoryDoesNotResurrectTerminalStates() {
         OrderConfirmedEvent event = uniqueEvent();
 
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
-        UUID paymentId = repository.preparePayment(event);
-        assertThat(repository.preparePayment(event)).isEqualTo(paymentId);
+        PaymentRepository.Acquisition first = repository.acquire(event);
+        assertThat(first.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        UUID paymentId = repository.preparePayment(event, first.lockToken());
+        assertThat(repository.preparePayment(event, first.lockToken())).isEqualTo(paymentId);
 
         jdbc.update("UPDATE payments SET status = 'RECONCILIATION_REQUIRED' WHERE event_id = ?", event.eventId());
         jdbc.update("UPDATE inbox_events SET status = 'RECONCILIATION_REQUIRED', locked_until = NULL WHERE event_id = ?",
                 event.eventId());
 
-        assertThatThrownBy(() -> repository.preparePayment(event))
-                .isInstanceOf(ProviderSucceededButConsumerFailedException.class);
-        repository.markFailure(event, new IllegalStateException("late failure"), ErrorCategory.PERMANENT_TECHNICAL);
+        assertThatThrownBy(() -> repository.preparePayment(event, first.lockToken()))
+                .isInstanceOf(StaleInboxLeaseException.class);
+        assertThat(repository.markFailure(event, first.lockToken(), new IllegalStateException("late failure"),
+                ErrorCategory.PERMANENT_TECHNICAL)).isFalse();
 
         assertThat(status("payments", "event_id", event.eventId())).isEqualTo("RECONCILIATION_REQUIRED");
         assertThat(status("inbox_events", "event_id", event.eventId())).isEqualTo("RECONCILIATION_REQUIRED");
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.LOCKED);
+        assertThat(repository.acquire(event).result()).isEqualTo(PaymentRepository.AcquireResult.LOCKED);
 
-        assertThat(repository.acquire(event, true)).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
-        assertThat(repository.preparePayment(event, true)).isEqualTo(paymentId);
+        PaymentRepository.Acquisition unsafe = repository.acquire(event, true);
+        assertThat(unsafe.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        assertThat(repository.preparePayment(event, unsafe.lockToken(), true)).isEqualTo(paymentId);
         assertThat(status("payments", "event_id", event.eventId())).isEqualTo("CAPTURE_PENDING");
         assertThat(status("inbox_events", "event_id", event.eventId())).isEqualTo("PROCESSING");
     }
@@ -142,10 +157,12 @@ class PaymentFlowIntegrationTest {
     @Test
     void completeRequiresOwnedProcessingTransitions() {
         OrderConfirmedEvent event = uniqueEvent();
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
-        repository.preparePayment(event);
+        PaymentRepository.Acquisition acquisition = repository.acquire(event);
+        assertThat(acquisition.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        repository.preparePayment(event, acquisition.lockToken());
 
-        assertThatThrownBy(() -> repository.complete(event, UUID.randomUUID(), UUID.randomUUID()))
+        assertThatThrownBy(() -> repository.complete(event, acquisition.lockToken(),
+                UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Expected one payment transition");
 
@@ -158,21 +175,171 @@ class PaymentFlowIntegrationTest {
     @Test
     void acquireOnlyReclaimsRetryableOrExpiredProcessingRows() {
         OrderConfirmedEvent event = uniqueEvent();
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.LOCKED);
+        PaymentRepository.Acquisition first = repository.acquire(event);
+        assertThat(first.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        assertThat(repository.acquire(event).result()).isEqualTo(PaymentRepository.AcquireResult.LOCKED);
 
         jdbc.update("UPDATE inbox_events SET locked_until = now() - interval '1 second' WHERE event_id = ?",
                 event.eventId());
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        PaymentRepository.Acquisition reclaimed = repository.acquire(event);
+        assertThat(reclaimed.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
 
         jdbc.update("UPDATE inbox_events SET status = 'COMPLETED', locked_until = NULL WHERE event_id = ?",
                 event.eventId());
-        repository.markFailure(event, new IllegalStateException("late failure"), ErrorCategory.PERMANENT_TECHNICAL);
-        assertThat(repository.acquire(event)).isEqualTo(PaymentRepository.AcquireResult.ALREADY_COMPLETED);
+        assertThat(repository.markFailure(event, reclaimed.lockToken(), new IllegalStateException("late failure"),
+                ErrorCategory.PERMANENT_TECHNICAL)).isFalse();
+        assertThat(repository.acquire(event).result()).isEqualTo(PaymentRepository.AcquireResult.ALREADY_COMPLETED);
         assertThat(status("inbox_events", "event_id", event.eventId())).isEqualTo("COMPLETED");
     }
 
+    @Test
+    void rejectsSameEventIdWithDifferentImmutablePayload() {
+        OrderConfirmedEvent event = uniqueEvent();
+        PaymentRepository.Acquisition acquisition = repository.acquire(event);
+        repository.preparePayment(event, acquisition.lockToken());
+        assertThat(repository.markFailure(event, acquisition.lockToken(),
+                new IllegalStateException("retryable"), ErrorCategory.TRANSIENT)).isTrue();
+
+        OrderConfirmedEvent mutated = new OrderConfirmedEvent(
+                event.eventId(), event.orderId(), event.customerId(), event.amount().add(BigDecimal.ONE),
+                event.currency(), event.eventType(), event.occurredAt(), event.schemaVersion());
+
+        assertThatThrownBy(() -> repository.acquire(mutated))
+                .isInstanceOf(EventIdentityConflictException.class);
+        assertThat(jdbc.queryForObject("SELECT amount FROM payments WHERE event_id = ?", BigDecimal.class,
+                event.eventId())).isEqualByComparingTo(event.amount());
+    }
+
+    @Test
+    void legacyInboxWithoutFingerprintIsBoundOnlyAfterPersistedBusinessIdentityMatches() {
+        OrderConfirmedEvent event = uniqueEvent();
+        jdbc.update("INSERT INTO orders(id, customer_id, status) VALUES (?, ?, 'CONFIRMED')",
+                event.orderId(), event.customerId());
+        jdbc.update("""
+                INSERT INTO payments(id, order_id, event_id, amount, currency, status)
+                VALUES (?, ?, ?, ?, ?, 'FAILED')
+                """, UUID.randomUUID(), event.orderId(), event.eventId(), event.amount(), event.currency());
+        jdbc.update("INSERT INTO inbox_events(event_id, status, payload_fingerprint) "
+                + "VALUES (?, 'FAILED', NULL)", event.eventId());
+
+        PaymentRepository.Acquisition acquisition = repository.acquire(event);
+
+        assertThat(acquisition.result()).isEqualTo(PaymentRepository.AcquireResult.ACQUIRED);
+        assertThat(jdbc.queryForObject(
+                "SELECT payload_fingerprint FROM inbox_events WHERE event_id = ?",
+                String.class, event.eventId()))
+                .isEqualTo(OrderConfirmedEventFingerprint.of(event));
+    }
+
+    @Test
+    void unverifiableLegacyInboxWithoutFingerprintFailsClosed() {
+        OrderConfirmedEvent event = uniqueEvent();
+        jdbc.update("INSERT INTO orders(id, customer_id, status) VALUES (?, ?, 'CONFIRMED')",
+                event.orderId(), event.customerId());
+        jdbc.update("""
+                INSERT INTO payments(id, order_id, event_id, amount, currency, status)
+                VALUES (?, ?, ?, ?, ?, 'FAILED')
+                """, UUID.randomUUID(), event.orderId(), event.eventId(), event.amount(), event.currency());
+        jdbc.update("INSERT INTO inbox_events(event_id, status, payload_fingerprint) "
+                + "VALUES (?, 'FAILED', NULL)", event.eventId());
+        OrderConfirmedEvent mutated = new OrderConfirmedEvent(
+                event.eventId(), event.orderId(), event.customerId(), event.amount().add(BigDecimal.ONE),
+                event.currency(), event.eventType(), event.occurredAt(), event.schemaVersion());
+
+        assertThatThrownBy(() -> repository.acquire(mutated))
+                .isInstanceOf(EventIdentityConflictException.class)
+                .hasMessageContaining("legacy inbox row");
+        assertThat(jdbc.queryForObject(
+                "SELECT payload_fingerprint FROM inbox_events WHERE event_id = ?",
+                String.class, event.eventId())).isNull();
+    }
+
+    @Test
+    void staleInboxOwnerCannotMutateOrCreateReconciliationIncident() {
+        OrderConfirmedEvent event = uniqueEvent();
+        PaymentRepository.Acquisition first = repository.acquire(event);
+        repository.preparePayment(event, first.lockToken());
+        jdbc.update("UPDATE inbox_events SET locked_until = now() - interval '1 second' WHERE event_id = ?",
+                event.eventId());
+        PaymentRepository.Acquisition second = repository.acquire(event);
+
+        assertThat(second.lockToken()).isNotEqualTo(first.lockToken());
+        assertThat(repository.markFailure(event, first.lockToken(), new IllegalStateException("stale"),
+                ErrorCategory.TRANSIENT)).isFalse();
+        assertThatThrownBy(() -> repository.requireReconciliation(event, first.lockToken(),
+                new IllegalStateException("stale partial")))
+                .isInstanceOf(StaleInboxLeaseException.class);
+        assertThat(count("processing_incidents", "event_id = '" + event.eventId() + "'"))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT active_lock_token FROM inbox_events WHERE event_id = ?",
+                UUID.class, event.eventId())).isEqualTo(second.lockToken());
+    }
+
+    @Test
+    void businessRejectionOutboxPublishesOriginalEventJson() throws Exception {
+        OrderConfirmedEvent base = uniqueEvent();
+        OrderConfirmedEvent rejected = new OrderConfirmedEvent(
+                base.eventId(), base.orderId(), base.customerId(), new BigDecimal("-1.00"), base.currency(),
+                base.eventType(), base.occurredAt(), base.schemaVersion());
+        forwardingTemplate.send(Topics.ORDER_EVENTS, rejected.orderId().toString(), rejected).get();
+        awaitCount("business_rejection_outbox", "status = 'PUBLISHED'", 1);
+        assertThat(jdbc.queryForObject(
+                "SELECT publication_state FROM business_rejections WHERE event_id = ?",
+                String.class, rejected.eventId())).isEqualTo("PUBLISHED");
+
+        try (KafkaConsumer<String, byte[]> consumer = topicConsumer()) {
+            consumer.subscribe(List.of(Topics.BUSINESS_REJECTIONS));
+            byte[] payload = null;
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            while (System.nanoTime() < deadline && payload == null) {
+                var records = consumer.poll(Duration.ofMillis(500));
+                if (!records.isEmpty()) {
+                    payload = records.iterator().next().value();
+                }
+            }
+            assertThat(payload).isNotNull();
+            assertThat(objectMapper.readValue(payload, OrderConfirmedEvent.class)).isEqualTo(rejected);
+        }
+    }
+
+    @Test
+    @Transactional
+    void failedOutboxDeliveryUsesBackoffBeforeItCanBeClaimedAgain() {
+        UUID outboxId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO business_rejection_outbox(
+                    outbox_id, event_id, topic, record_key, payload, status, attempts, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'FAILED', 1, now())
+                """, outboxId, eventId, Topics.BUSINESS_REJECTIONS, eventId.toString(), new byte[]{1});
+
+        assertThat(outboxRepository.claim(1)).isEmpty();
+        jdbc.update("UPDATE business_rejection_outbox SET updated_at = now() - interval '3 seconds' "
+                + "WHERE outbox_id = ?", outboxId);
+
+        assertThat(outboxRepository.claim(1))
+                .singleElement()
+                .extracting(BusinessRejectionOutboxRecord::outboxId)
+                .isEqualTo(outboxId);
+    }
+
+    @Test
+    void outOfOrderTelemetryKeepsAMonotonicSequenceHighWatermark() {
+        UUID sequenceKey = UUID.randomUUID();
+
+        assertThat(repository.recordSequence(sequenceKey, 2)).isTrue();
+        assertThat(repository.recordSequence(sequenceKey, 1)).isTrue();
+        assertThat(repository.recordSequence(sequenceKey, 3)).isFalse();
+        assertThat(jdbc.queryForObject(
+                "SELECT last_sequence FROM event_sequences WHERE order_id = ?", Integer.class, sequenceKey))
+                .isEqualTo(3);
+    }
+
     private KafkaConsumer<String, byte[]> dltConsumer() {
+        return topicConsumer();
+    }
+
+    private KafkaConsumer<String, byte[]> topicConsumer() {
         return new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
                 ConsumerConfig.GROUP_ID_CONFIG, "integration-dlt-" + UUID.randomUUID(),
@@ -183,9 +350,13 @@ class PaymentFlowIntegrationTest {
     }
 
     private void awaitCount(String table, long expected) throws InterruptedException {
+        awaitCount(table, "true", expected);
+    }
+
+    private void awaitCount(String table, String predicate, long expected) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (System.nanoTime() < deadline) {
-            if (count(table, "true") >= expected) {
+            if (count(table, predicate) >= expected) {
                 return;
             }
             Thread.sleep(200);

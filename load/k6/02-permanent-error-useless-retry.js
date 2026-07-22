@@ -13,6 +13,13 @@ import { demoSummary } from './lib/summary.js';
 
 export const options = scenarioOptions('02-permanent-error-useless-retry', '60s');
 
+function hasExpectedFailureSeries(text) {
+    return text.split('\n').some((line) => line.startsWith('payment_processing_failed_attempts_total{')
+        && line.includes('configured_retry_mode="blocking"')
+        && line.includes('error_category="PERMANENT_BUSINESS"')
+        && line.includes('exception_family="business_rejection"'));
+}
+
 export function setup() {
     const state = prepareDemo({ idempotency: true });
     const metrics = paymentMetrics(() => true, 'capture retry metric baseline');
@@ -20,7 +27,7 @@ export function setup() {
         ...state,
         baseline: {
             listener: metricTotal(metrics, 'payment_listener_attempts_total'),
-            retry: metricTotal(metrics, 'payment_retry_attempts_total'),
+            failedAttempts: metricTotal(metrics, 'payment_processing_failed_attempts_total'),
             retryDurationCount: metricTotal(metrics, 'payment_retry_duration_seconds_count'),
             retryDurationSum: metricTotal(metrics, 'payment_retry_duration_seconds_sum'),
         },
@@ -40,7 +47,9 @@ export default function (data) {
     const provider = providerState();
     const metrics = paymentMetrics(
         (text) => metricTotal(text, 'payment_listener_attempts_total') - data.baseline.listener === 3
-            && metricTotal(text, 'payment_retry_attempts_total') - data.baseline.retry >= 3
+            && metricTotal(text, 'payment_processing_failed_attempts_total')
+                - data.baseline.failedAttempts === 3
+            && hasExpectedFailureSeries(text)
             && metricTotal(text, 'payment_retry_duration_seconds_count')
                 - data.baseline.retryDurationCount >= 1
             && metricTotal(text, 'payment_retry_duration_seconds_sum') > data.baseline.retryDurationSum,
@@ -65,7 +74,9 @@ export default function (data) {
         'initial delivery plus two retries occurred': (text) =>
             metricTotal(text, 'payment_listener_attempts_total') - data.baseline.listener === 3,
         'negative amount consumed the configured retry budget': (text) =>
-            metricTotal(text, 'payment_retry_attempts_total') - data.baseline.retry >= 3,
+            metricTotal(text, 'payment_processing_failed_attempts_total')
+                - data.baseline.failedAttempts === 3,
+        'failed attempts retain bounded policy labels': hasExpectedFailureSeries,
         'useless retries consumed measurable time': (text) =>
             metricTotal(text, 'payment_retry_duration_seconds_count')
                 - data.baseline.retryDurationCount >= 1

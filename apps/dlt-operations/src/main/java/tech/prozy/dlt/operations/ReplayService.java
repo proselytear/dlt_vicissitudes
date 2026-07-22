@@ -102,8 +102,10 @@ public class ReplayService {
 
         int attempt = acquiredAttempt.get();
         String destination = destination(incident);
-        ProducerRecord<String, byte[]> record = new ProducerRecord<>(destination, null,
-                incident.orderId() == null ? incident.incidentId().toString() : incident.orderId().toString(),
+        String replayKey = incident.originalKey() != null ? incident.originalKey()
+                : incident.orderId() == null ? incident.incidentId().toString() : incident.orderId().toString();
+        ProducerRecord<String, byte[]> record = new ProducerRecord<>(destination, incident.originalPartition(),
+                replayKey,
                 incident.rawPayload());
         record.headers().add(new RecordHeader(DltHeaders.REPLAY_ID, bytes(replayId.toString())));
         record.headers().add(new RecordHeader(DltHeaders.REPLAY_ATTEMPT,
@@ -118,31 +120,58 @@ public class ReplayService {
             Observation.createNotStarted("replay.publish", observationRegistry)
                     .lowCardinalityKeyValue("destination", destination)
                     .observe(() -> kafkaTemplate.send(record).join());
-            repository.markReplayPublished(replayId);
-            metrics.replayPublished(sample);
-            try (TraceContextFields ignored = TraceContextFields.put(tracer,
-                    "service", "dlt-operations",
-                    "event", "replay.published",
-                    "eventId", String.valueOf(incident.eventId()),
-                    "orderId", String.valueOf(incident.orderId()),
-                    "errorCategory", incident.errorCategory().name(),
-                    "dltIncidentId", incident.incidentId().toString(),
-                    "replayId", replayId.toString(),
-                    "replayAttempt", Integer.toString(attempt),
-                    "topic", destination)) {
-                log.info("Controlled replay published incidentId={} replayId={} attempt={} destination={}",
-                        incidentId, replayId, attempt, destination);
-            }
-            return new ReplayResult(incidentId, replayId, "PUBLISHED", List.of(), destination, attempt);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException publishFailure) {
             try {
-                repository.markReplayFailed(replayId, failure.getMessage());
+                repository.markReplayPublishUnknown(replayId,
+                        "Kafka publish outcome is unknown: " + publishFailure.getMessage());
             } catch (RuntimeException auditFailure) {
-                failure.addSuppressed(auditFailure);
+                publishFailure.addSuppressed(auditFailure);
             }
             metrics.replayPublishFailed(sample);
-            throw failure;
+            throw publishFailure;
         }
+        metrics.replayPublished(sample);
+
+        DltIncidentRepository.ReplayPublishOutcome publishOutcome;
+        try {
+            publishOutcome = repository.markReplayPublished(replayId);
+        } catch (RuntimeException auditFailure) {
+            String reason = "Kafka publish was ACKed, but replay audit transition failed: "
+                    + auditFailure.getMessage();
+            try {
+                publishOutcome = repository.markReplayPublishAuditFailed(replayId, reason);
+            } catch (RuntimeException auditPersistenceFailure) {
+                auditFailure.addSuppressed(auditPersistenceFailure);
+                metrics.replayAuditFailed();
+                throw new ReplayAuditException(
+                        "Kafka publish was ACKed; replay audit state could not be persisted for " + replayId,
+                        auditFailure);
+            }
+            metrics.replayAuditFailed();
+            log.error("Kafka replay was published, but its primary audit transition failed replayId={} status={}",
+                    replayId, publishStatus(publishOutcome), auditFailure);
+            List<String> blockers = publishOutcome
+                    == DltIncidentRepository.ReplayPublishOutcome.PUBLISHED_AUDIT_FAILED
+                    ? List.of("Kafka publish was confirmed, but audit persistence requires reconciliation")
+                    : List.of();
+            return new ReplayResult(incidentId, replayId, publishStatus(publishOutcome), blockers,
+                    destination, attempt);
+        }
+
+        try (TraceContextFields ignored = TraceContextFields.put(tracer,
+                "event", "replay.published",
+                "eventId", String.valueOf(incident.eventId()),
+                "orderId", String.valueOf(incident.orderId()),
+                "errorCategory", incident.errorCategory().name(),
+                "dltIncidentId", incident.incidentId().toString(),
+                "replayId", replayId.toString(),
+                "replayAttempt", Integer.toString(attempt),
+                "topic", destination)) {
+            log.info("Controlled replay published incidentId={} replayId={} attempt={} destination={}",
+                    incidentId, replayId, attempt, destination);
+        }
+        return new ReplayResult(incidentId, replayId, publishStatus(publishOutcome), List.of(),
+                destination, attempt);
     }
 
     private ReplayEligibility.EligibilityResult naiveChecks(DltIncident incident) {
@@ -185,6 +214,14 @@ public class ReplayService {
 
     private String destination(DltIncident incident) {
         return safeChecksEnabled() ? Topics.ORDER_EVENTS_REPLAY : incident.originalTopic();
+    }
+
+    private String publishStatus(DltIncidentRepository.ReplayPublishOutcome outcome) {
+        return switch (outcome) {
+            case PUBLISHED -> "PUBLISHED";
+            case DOWNSTREAM_FAILED -> "DOWNSTREAM_FAILED";
+            case PUBLISHED_AUDIT_FAILED -> "PUBLISHED_AUDIT_FAILED";
+        };
     }
 
     private DltIncident requireIncident(UUID incidentId) {

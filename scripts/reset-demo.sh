@@ -8,8 +8,14 @@ source "$SCRIPT_DIR/lib/demo-common.sh"
 
 require_command curl
 require_command docker
+require_loopback_url 'ORDER_PRODUCER_URL' "$ORDER_PRODUCER_URL"
+require_loopback_url 'PAYMENT_CONSUMER_URL' "$PAYMENT_CONSUMER_URL"
+require_loopback_url 'DLT_OPERATIONS_URL' "$DLT_OPERATIONS_URL"
+require_loopback_url 'PROVIDER_URL' "$PROVIDER_URL"
 wait_for_url 'order-producer' "$ORDER_PRODUCER_URL/actuator/health/readiness" 30
+wait_for_url 'payment-consumer' "$PAYMENT_CONSUMER_URL/actuator/health/readiness" 30
 wait_for_url 'dlt-operations' "$DLT_OPERATIONS_URL/actuator/health/readiness" 30
+wait_for_url 'provider-simulator' "$PROVIDER_URL/actuator/health/readiness" 30
 
 kafka_total_lag() {
     compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
@@ -28,22 +34,30 @@ payment_inflight() {
         | awk '$1 ~ /^payment_processing_inflight(\{|$)/ { total += $2 } END { print total + 0 }'
 }
 
+rejection_outbox_pending() {
+    compose exec -T postgres psql -U dlt -d dlt_lab -Atc \
+        "SELECT count(*) FROM business_rejection_outbox WHERE status <> 'PUBLISHED';"
+}
+
 log 'Draining Kafka deliveries before destructive demo-state reset'
 started="$(date +%s)"
 quiet_checks=0
 while (( quiet_checks < 3 )); do
     lag="$(kafka_total_lag)"
     inflight="$(payment_inflight)"
+    outbox_pending="$(rejection_outbox_pending)"
     provider_state="$(curl -fsS --max-time 5 "$PROVIDER_URL/api/admin/stats")"
     provider_inflight="$(json_number "$provider_state" inflight)"
-    if [[ "$lag" == "0" && "$inflight" == "0" && "$provider_inflight" == "0" ]]; then
+    if [[ "$lag" == "0" && "$inflight" == "0" && "$outbox_pending" == "0" \
+        && "$provider_inflight" == "0" ]]; then
         quiet_checks=$((quiet_checks + 1))
     else
         quiet_checks=0
     fi
     now="$(date +%s)"
     if (( now - started >= 120 )); then
-        die "Kafka did not drain before reset: lag=$lag payment_inflight=$inflight provider_inflight=${provider_inflight:-unknown}"
+        die "Demo work did not drain before reset: lag=$lag payment_inflight=$inflight" \
+            "rejection_outbox_pending=$outbox_pending provider_inflight=${provider_inflight:-unknown}"
     fi
     sleep 1
 done

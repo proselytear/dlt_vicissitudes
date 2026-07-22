@@ -42,14 +42,16 @@ public class DltIndexer {
                 .observe(() -> {
                     NormalizedDltRecord normalized = normalizer.normalize(record);
                     metrics.recordHeaderBytes(record);
-                    DltIncident incident = repository.index(normalized);
-                    metrics.indexed(normalized.errorCategory());
-                    if (normalized.replayId() != null) {
-                        metrics.replayLoop();
-                        metrics.replayDownstreamFailed();
+                    DltIncidentRepository.IndexResult indexed = repository.index(normalized);
+                    DltIncident incident = indexed.incident();
+                    if (indexed.created()) {
+                        metrics.indexed(incident.errorCategory());
+                        if (incident.sourceReplayId() != null) {
+                            metrics.replayLoop();
+                            metrics.replayDownstreamFailed();
+                        }
                     }
                     try (TraceContextFields ignored = TraceContextFields.put(tracer,
-                            "service", "dlt-operations",
                             "event", "dlt.indexed",
                             "eventId", String.valueOf(incident.eventId()),
                             "orderId", String.valueOf(incident.orderId()),

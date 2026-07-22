@@ -8,6 +8,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tech.prozy.dlt.contracts.OrderConfirmedEvent;
 import tech.prozy.dlt.kafka.exception.ProviderRateLimitException;
 import tech.prozy.dlt.kafka.exception.InvalidEventFormatException;
@@ -16,6 +17,7 @@ import tech.prozy.dlt.kafka.exception.ProviderSucceededButConsumerFailedExceptio
 import tech.prozy.dlt.kafka.exception.ProviderTimeoutException;
 
 import java.time.Duration;
+import java.net.http.HttpClient;
 
 @Component
 public class ProviderClient {
@@ -29,7 +31,10 @@ public class ProviderClient {
             DemoProperties properties,
             @Value("${provider.base-url:http://localhost:8083}") String baseUrl
     ) {
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory();
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(500))
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofMillis(750));
         this.restClient = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.observationRegistry = observationRegistry;
@@ -76,6 +81,12 @@ public class ProviderClient {
             return validateCaptureResponse(event, response);
         } catch (ResourceAccessException failure) {
             throw new ProviderTimeoutException("Provider call timed out", failure);
+        } catch (RestClientException unreadableSuccess) {
+            ProviderSucceededButConsumerFailedException partial = new ProviderSucceededButConsumerFailedException(
+                    "Provider returned a successful response that could not be decoded for event "
+                            + event.eventId() + ": " + unreadableSuccess.getMessage());
+            partial.initCause(unreadableSuccess);
+            throw partial;
         }
     }
 

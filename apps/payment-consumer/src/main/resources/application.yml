@@ -29,7 +29,6 @@ demo:
   retry-mode: ${DEMO_RETRY_MODE:blocking}
   blocking-retries: ${DEMO_BLOCKING_RETRIES:2}
   provider-idempotency: ${DEMO_PROVIDER_IDEMPOTENCY:true}
-  replay-max-attempts: ${DEMO_REPLAY_MAX_ATTEMPTS:3}
 
 management:
   otlp:

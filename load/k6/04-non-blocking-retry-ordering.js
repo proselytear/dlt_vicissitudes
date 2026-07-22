@@ -2,7 +2,6 @@ import { check } from 'k6';
 import { scenarioOptions } from './lib/config.js';
 import {
     configureProvider,
-    metricValue,
     metricTotal,
     paymentMetrics,
     prepareDemo,

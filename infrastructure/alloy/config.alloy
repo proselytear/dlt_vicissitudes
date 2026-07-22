@@ -11,6 +11,7 @@ prometheus.scrape "spring_apps" {
     { "__address__" = "dlt-operations:8082",    "job" = "spring-apps", "service" = "dlt-operations",    "environment" = "local-demo" },
     { "__address__" = "provider-simulator:8083", "job" = "spring-apps", "service" = "provider-simulator", "environment" = "local-demo" },
   ]
+  honor_labels    = true
   metrics_path    = "/actuator/prometheus"
   scrape_interval = "5s"
   scrape_timeout  = "3s"
@@ -34,6 +35,7 @@ prometheus.scrape "observability_backends" {
     { "__address__" = "tempo:3200",   "job" = "observability", "service" = "tempo" },
     { "__address__" = "grafana:3000", "job" = "observability", "service" = "grafana" },
   ]
+  honor_labels    = true
   scrape_interval = "15s"
   scrape_timeout  = "5s"
   forward_to      = [prometheus.remote_write.mimir.receiver]

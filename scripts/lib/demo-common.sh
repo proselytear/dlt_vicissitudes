@@ -28,8 +28,28 @@ require_command() {
     command -v "$1" >/dev/null 2>&1 || die "Required command is missing: $1"
 }
 
+active_demo_stage() {
+    local stage_file="$PROJECT_ROOT/demo-stage.env"
+    local stage
+    [[ -f "$stage_file" ]] || die "Committed stage configuration is missing: $stage_file"
+    stage="$(sed -nE 's/^[[:space:]]*DEMO_STAGE=([0-9]+)[[:space:]]*$/\1/p' "$stage_file")"
+    [[ "$stage" =~ ^[0-9]+$ ]] || die "DEMO_STAGE is missing or invalid in $stage_file"
+    (( 10#$stage >= 0 && 10#$stage <= 13 )) || die "DEMO_STAGE must be in 0..13, got $stage"
+    printf '%02d\n' "$((10#$stage))"
+}
+
 compose() {
-    docker compose --project-directory "$PROJECT_ROOT" "$@"
+    env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROJECT_DIRECTORY \
+        -u COMPOSE_ENV_FILES \
+        docker compose --file "$PROJECT_ROOT/docker-compose.yml" \
+        --project-name dlt-vicissitudes --project-directory "$PROJECT_ROOT" "$@"
+}
+
+require_loopback_url() {
+    local label="$1"
+    local url="$2"
+    [[ "$url" =~ ^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]] \
+        || die "$label must use a loopback HTTP endpoint for destructive demo operations: $url"
 }
 
 wait_for_url() {

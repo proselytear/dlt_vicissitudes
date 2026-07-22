@@ -37,7 +37,10 @@ API также возвращает `rootIncidentId`, поэтому источ�
 
 Числовые headers нормализуются как Kafka big-endian `int`/`long` и как decimal UTF-8: это покрывает native
 Spring Kafka headers и metadata, прошедшую через header mapper. Timestamp дополнительно принимает ISO-8601.
-Поля доступны в `GET /api/dlt/incidents` и `GET /api/dlt/incidents/{incidentId}` вместе с raw payload download.
+Нечувствительные metadata доступны в `GET /api/dlt/incidents` и
+`GET /api/dlt/incidents/{incidentId}`. Raw payload не дублируется в list/detail JSON и скачивается только через
+`GET /api/dlt/incidents/{incidentId}/payload`; полный exception stacktrace также не возвращается в metadata API,
+для детальной диагностики оператор переходит в logs по incident/trace link.
 
 Custom low-cardinality routing metadata использует `dlt-error-category`, `dlt-consumer-group`,
 `dlt-first-failure-at`. `eventId`, `orderId`, trace ID и exception message не попадают в metric labels. Raw

@@ -103,10 +103,12 @@ Stale/unknown replay IDs не могут завершить активную att
 | Delivery / Failure | 03 Retry Behavior, 05 DLT False Victory, 07 Error Classification, 08 Deserialization | Где и почему доставка не завершилась? Какой маршрут выбран? |
 | Business / Recovery | 06 Business Gap, 09 Provider Side Effects, 10 Replay & Idempotency, 11 Incident SLA | Остался ли незавершённый эффект? Есть owner/SLA? Replay безопасен? |
 | Итог / Correlation | 12 Final Reference, 13 Trace & Log Correlation | Сходится ли сквозная картина и можно ли перейти от метрики к доказательству? |
+| Alert operations | 14 Alert Overview, Grafana Alerting | Какие правила inactive/pending/firing, что сломалось и куда перейти для разбора? |
 
 Главный контрпример — дашборд 05: lag основного consumer нормализован, но поступление в DLT и число незакрытых
 бизнес-инцидентов растут. Финальный
-операционный ответ — дашборд 12, а дашборд 13 даёт переход к подтверждающим trace/log.
+операционный ответ — дашборд 12, дашборд 13 даёт переход к подтверждающим trace/log, а дашборд 14 собирает
+все 23 versioned Mimir rules и их pending/firing history. Подробный drill-down доступен в Grafana Alerting.
 
 ## Модель Git
 

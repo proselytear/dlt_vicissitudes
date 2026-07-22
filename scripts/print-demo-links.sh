@@ -36,6 +36,8 @@ Applications:
 Observability:
   Stage dashboard:        $GRAFANA_URL/d/$dashboard
   Trace/log correlation:  $GRAFANA_URL/d/dlt-13-correlation
+  Alert overview:         $GRAFANA_URL/d/dlt-14-alerts
+  Grafana Alerting:       $GRAFANA_URL/alerting/list
   Grafana:                $GRAFANA_URL  (admin / admin)
   Alloy:                  $ALLOY_URL
 EOF

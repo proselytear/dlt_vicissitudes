@@ -8,6 +8,7 @@ public final class Topics {
     public static final String ORDER_EVENTS_REPLAY = "order-events-replay";
     public static final String BUSINESS_REJECTIONS = "order-events-business-rejections";
     public static final String PROCESSING_INCIDENTS = "payment-processing-incidents";
+    public static final String DLT_INDEXER_QUARANTINE = "dlt-indexer-quarantine";
 
     private Topics() {
     }

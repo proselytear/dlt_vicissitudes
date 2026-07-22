@@ -13,7 +13,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import tech.prozy.dlt.contracts.OrderConfirmedEvent;
 import tech.prozy.dlt.contracts.Topics;
@@ -33,6 +32,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PaymentProcessorStructuredLoggingTest {
@@ -54,8 +55,12 @@ class PaymentProcessorStructuredLoggingTest {
         UUID providerOperationId = UUID.fromString("00000000-0000-0000-0000-000000009999");
         EventValidator validator = mock(EventValidator.class);
         PaymentRepository repository = mock(PaymentRepository.class);
-        when(repository.acquire(event, false)).thenReturn(PaymentRepository.AcquireResult.ACQUIRED);
-        when(repository.preparePayment(event, false)).thenReturn(paymentId);
+        UUID lockToken = UUID.randomUUID();
+        when(repository.acquire(event, false)).thenReturn(new PaymentRepository.Acquisition(
+                PaymentRepository.AcquireResult.ACQUIRED, lockToken, true));
+        when(repository.preparePayment(event, lockToken, false)).thenReturn(paymentId);
+        when(repository.complete(event, lockToken, paymentId, providerOperationId)).thenReturn(
+                new PaymentRepository.CompletionResult(true, java.time.Duration.ofSeconds(1)));
         ProviderClient providerClient = mock(ProviderClient.class);
         when(providerClient.capture(event)).thenReturn(new ProviderCaptureResponse(
                 providerOperationId, event.orderId(), "CAPTURED", false, false, Instant.now()));
@@ -123,6 +128,34 @@ class PaymentProcessorStructuredLoggingTest {
         assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
     }
 
+    @Test
+    void lostLeaseWhilePersistingFailureIsReportedAsTransientInsteadOfCreatingAFalseDlt() {
+        OrderConfirmedEvent event = EventFixtures.validEvent();
+        UUID lockToken = UUID.randomUUID();
+        IllegalStateException permanentFailure = new IllegalStateException("invalid business state");
+        EventValidator validator = mock(EventValidator.class);
+        doThrow(permanentFailure).when(validator).validateBusiness(event);
+        PaymentRepository repository = mock(PaymentRepository.class);
+        when(repository.acquire(event, false)).thenReturn(new PaymentRepository.Acquisition(
+                PaymentRepository.AcquireResult.ACQUIRED, lockToken, true));
+        when(repository.markFailure(event, lockToken, permanentFailure, ErrorCategory.PERMANENT_TECHNICAL))
+                .thenReturn(false);
+        ErrorClassifier classifier = mock(ErrorClassifier.class);
+        when(classifier.classify(permanentFailure)).thenReturn(ErrorCategory.PERMANENT_TECHNICAL);
+        when(classifier.classify(org.mockito.ArgumentMatchers.isA(StaleInboxLeaseException.class)))
+                .thenReturn(ErrorCategory.TRANSIENT);
+        PaymentMetrics metrics = mock(PaymentMetrics.class);
+        PaymentProcessor processor = processor(
+                validator, repository, mock(ProviderClient.class), classifier, tracer(), metrics);
+
+        assertThatThrownBy(() -> processor.process(record(event)))
+                .isInstanceOf(StaleInboxLeaseException.class)
+                .hasCause(permanentFailure);
+        verify(metrics).failed(org.mockito.ArgumentMatchers.any(Timer.Sample.class),
+                org.mockito.ArgumentMatchers.eq(ErrorCategory.TRANSIENT),
+                org.mockito.ArgumentMatchers.isA(StaleInboxLeaseException.class));
+    }
+
     @SuppressWarnings("unchecked")
     private PaymentProcessor processor(EventValidator validator, PaymentRepository repository,
                                        ProviderClient providerClient, ErrorClassifier classifier,
@@ -130,8 +163,7 @@ class PaymentProcessorStructuredLoggingTest {
         when(metrics.start()).thenReturn(mock(Timer.Sample.class));
         return new PaymentProcessor(validator, repository, providerClient, classifier, metrics,
                 ObservationRegistry.NOOP, tracer,
-                new DemoProperties(13, "blocking", 2, true, 3),
-                mock(KafkaTemplate.class));
+                new DemoProperties(13, "blocking", 2, true));
     }
 
     private ConsumerRecord<String, OrderConfirmedEvent> record(OrderConfirmedEvent event) {

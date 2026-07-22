@@ -15,7 +15,27 @@
         "defaults": {
           "unit": "ops"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "publish ACKed, audit transition failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -55,9 +75,19 @@
           "expr": "sum(rate(dlt_replay_skipped_total[$__rate_interval])) or vector(0)",
           "legendFormat": "skipped",
           "refId": "D"
+        },
+        {
+          "expr": "sum(rate(dlt_replay_published_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "published (not yet confirmed)",
+          "refId": "E"
+        },
+        {
+          "expr": "sum(rate(dlt_replay_audit_failures_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "publish ACKed, audit transition failed",
+          "refId": "F"
         }
       ],
-      "title": "Controlled replay outcomes",
+      "title": "Replay lifecycle — published is not business-confirmed",
       "type": "timeseries"
     },
     {
@@ -111,7 +141,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -160,7 +190,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -333,7 +363,7 @@
     "list": []
   },
   "time": {
-    "from": "now-30m",
+    "from": "now-5m",
     "to": "now"
   },
   "timepicker": {},

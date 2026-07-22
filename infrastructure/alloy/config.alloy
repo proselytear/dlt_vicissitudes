@@ -11,6 +11,7 @@ prometheus.scrape "spring_apps" {
     { "__address__" = "dlt-operations:8082",    "job" = "spring-apps", "service" = "dlt-operations",    "environment" = "local-demo" },
     { "__address__" = "provider-simulator:8083", "job" = "spring-apps", "service" = "provider-simulator", "environment" = "local-demo" },
   ]
+  honor_labels    = true
   metrics_path    = "/actuator/prometheus"
   scrape_interval = "5s"
   scrape_timeout  = "3s"
@@ -34,6 +35,7 @@ prometheus.scrape "observability_backends" {
     { "__address__" = "tempo:3200",   "job" = "observability", "service" = "tempo" },
     { "__address__" = "grafana:3000", "job" = "observability", "service" = "grafana" },
   ]
+  honor_labels    = true
   scrape_interval = "15s"
   scrape_timeout  = "5s"
   forward_to      = [prometheus.remote_write.mimir.receiver]
@@ -48,11 +50,17 @@ prometheus.scrape "alloy_self" {
 }
 
 discovery.docker "containers" {
-  host = "unix:///var/run/docker.sock"
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=dlt-vicissitudes"]
+  }
 }
 
 discovery.relabel "docker_logs" {
-  targets = []
+  targets = discovery.docker.containers.targets
 
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
@@ -73,11 +81,10 @@ discovery.relabel "docker_logs" {
 }
 
 loki.source.docker "containers" {
-  host          = "unix:///var/run/docker.sock"
-  targets       = discovery.docker.containers.targets
-  relabel_rules = discovery.relabel.docker_logs.rules
-  labels        = { "platform" = "docker", "environment" = "local-demo" }
-  forward_to    = [loki.process.structured.receiver]
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.docker_logs.output
+  labels     = { "platform" = "docker", "environment" = "local-demo" }
+  forward_to = [loki.process.structured.receiver]
 }
 
 loki.process "structured" {
@@ -102,7 +109,7 @@ loki.process "structured" {
       provider_op_id    = "providerOperationId",
       trace_id          = "traceId",
       span_id           = "spanId",
-      exception         = "exception",
+      exception         = "stack_trace",
     }
     drop_malformed = false
   }

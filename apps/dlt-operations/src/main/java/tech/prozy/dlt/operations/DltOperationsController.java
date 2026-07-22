@@ -64,7 +64,7 @@ public class DltOperationsController {
         long ready = repository.findAll(true).stream()
                 .filter(incident -> replayEligibility.check(incident, true).eligible())
                 .count();
-        summary.put("readyForReplay", ready);
+        summary.put("safeReplayReadyAssumingFixConfirmed", ready);
         return summary;
     }
 
@@ -86,6 +86,16 @@ public class DltOperationsController {
     public ReplayResult replay(@PathVariable UUID incidentId,
                                @RequestBody(required = false) ReplayRequest request) {
         return replayService.replay(incidentId, request != null && request.fixConfirmed());
+    }
+
+    @PostMapping("/incidents/{incidentId}/replays/{replayId}/confirm-not-published")
+    public Map<String, Object> confirmNotPublished(
+            @PathVariable UUID incidentId,
+            @PathVariable UUID replayId,
+            @Valid @RequestBody ConfirmReplayNotPublishedRequest request
+    ) {
+        repository.confirmReplayNotPublished(incidentId, replayId, request.evidence());
+        return view(requireIncident(incidentId));
     }
 
     @PostMapping("/incidents/{incidentId}/resolve")
@@ -154,9 +164,11 @@ public class DltOperationsController {
     private Map<String, Object> view(DltIncident incident) {
         Map<String, Object> view = new LinkedHashMap<>(objectMapper.convertValue(
                 incident, new TypeReference<Map<String, Object>>() { }));
+        view.remove("rawPayload");
+        view.remove("exceptionStacktrace");
         ReplayEligibility.EligibilityResult eligibility = replayEligibility.check(incident, true);
-        view.put("replayReady", eligibility.eligible());
-        view.put("replayBlockers", eligibility.blockers());
+        view.put("safeReplayReadyAssumingFixConfirmed", eligibility.eligible());
+        view.put("safeReplayBlockersAssumingFixConfirmed", eligibility.blockers());
         return view;
     }
 }

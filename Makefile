@@ -1,12 +1,18 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-COMPOSE ?= docker compose
+COMPOSE ?= docker compose --file docker-compose.yml --project-name dlt-vicissitudes --project-directory $(CURDIR)
 GRADLE ?= ./gradlew
 K6_OUTPUT ?= experimental-prometheus-rw
-K6_RUN = ./scripts/reset-demo.sh && $(COMPOSE) run --rm k6 run -o $(K6_OUTPUT)
 
-.PHONY: help build test clean up down restart ps logs app-logs smoke reset seed \
+ifneq (,$(wildcard .env))
+include .env
+export ORDER_PRODUCER_URL PAYMENT_CONSUMER_URL DLT_OPERATIONS_URL PROVIDER_URL
+export GRAFANA_URL MIMIR_URL LOKI_URL TEMPO_URL ALLOY_URL STACK_WAIT_TIMEOUT
+export K6_OUTPUT SEED_COUNT SEED_SKIP_RESET SMOKE_KEEP_DATA PLANTUML_IMAGE
+endif
+
+.PHONY: help build test verify verify-all-branches clean up down restart ps logs app-logs smoke reset seed \
 	render-diagrams print-links \
 	demo-00 demo-01 demo-02 demo-03 demo-04 demo-05 demo-06 demo-07 demo-08 demo-09 demo-10 demo-11 demo-12 demo-13 \
 	k6-happy-path k6-transient-retry k6-permanent-error k6-partition-block k6-nonblocking-retry \
@@ -17,7 +23,8 @@ help:
 	@echo "DLT Vicissitudes demo lab"
 	@echo ""
 	@echo "Lifecycle: make build | test | up | down | restart | ps | logs | app-logs"
-	@echo "Checks:    make smoke | reset | seed | render-diagrams | print-links"
+	@echo "Checks:    make verify | smoke | reset | seed | render-diagrams | print-links"
+	@echo "Matrix:    make verify-all-branches VERIFY_ALL_ARGS='--confirm-destroy-demo-volumes'"
 	@echo "Demos:     make demo-00 ... demo-13"
 	@echo "Load:      make k6-happy-path ... k6-final"
 
@@ -27,13 +34,19 @@ build:
 test:
 	$(GRADLE) test
 
+verify:
+	./scripts/verify-project.sh
+
+verify-all-branches:
+	./scripts/verify-all-branches.sh $(VERIFY_ALL_ARGS)
+
 clean:
 	$(GRADLE) clean
 
 up:
 	$(COMPOSE) up --build -d
 	./scripts/wait-for-stack.sh
-	./scripts/print-demo-links.sh 13
+	./scripts/print-demo-links.sh
 
 down:
 	$(COMPOSE) down
@@ -64,7 +77,7 @@ render-diagrams:
 	./scripts/render-diagrams.sh
 
 print-links:
-	./scripts/print-demo-links.sh 13
+	./scripts/print-demo-links.sh
 
 demo-00:
 	./scripts/run-demo.sh 00
@@ -109,43 +122,43 @@ demo-13:
 	./scripts/run-demo.sh 13
 
 k6-happy-path:
-	$(K6_RUN) /scripts/00-happy-path.js
+	./scripts/run-demo.sh 00
 
 k6-transient-retry:
-	$(K6_RUN) /scripts/01-transient-retry-success.js
+	./scripts/run-demo.sh 01
 
 k6-permanent-error:
-	$(K6_RUN) /scripts/02-permanent-error-useless-retry.js
+	./scripts/run-demo.sh 02
 
 k6-partition-block:
-	$(K6_RUN) /scripts/03-poison-pill-blocks-partition.js
+	./scripts/run-demo.sh 03
 
 k6-nonblocking-retry:
-	$(K6_RUN) /scripts/04-non-blocking-retry-ordering.js
+	./scripts/run-demo.sh 04
 
 k6-dlt-recovery:
-	$(K6_RUN) /scripts/05-dlt-main-consumer-recovers.js
+	./scripts/run-demo.sh 05
 
 k6-dlt-cemetery:
-	$(K6_RUN) /scripts/06-dlt-cemetery.js
+	./scripts/run-demo.sh 06
 
 k6-classification:
-	$(K6_RUN) /scripts/07-error-classification.js
+	./scripts/run-demo.sh 07
 
 k6-deserialization:
-	$(K6_RUN) /scripts/08-deserialization-before-listener.js
+	./scripts/run-demo.sh 08
 
 k6-naive-replay:
-	$(K6_RUN) /scripts/09-naive-replay-duplicates.js
+	./scripts/run-demo.sh 09
 
 k6-replay-loop:
-	$(K6_RUN) /scripts/10-replay-loop.js
+	./scripts/run-demo.sh 10
 
 k6-safe-replay:
-	$(K6_RUN) /scripts/11-safe-replay.js
+	./scripts/run-demo.sh 11
 
 k6-dlt-sla:
-	$(K6_RUN) /scripts/12-dlt-sla.js
+	./scripts/run-demo.sh 12
 
 k6-final:
-	$(K6_RUN) /scripts/13-final-reference.js
+	./scripts/run-demo.sh 13

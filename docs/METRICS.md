@@ -77,7 +77,11 @@ allowlist (`provider_timeout`, `provider_unavailable`, `provider_rate_limit`, `p
 
 Kafka lag/offset/rebalance series приходят от `kafka-exporter` и Spring Kafka client metrics; PostgreSQL sessions —
 от `postgres-exporter`; JVM/Hikari/HTTP — от Actuator. `make verify` статически проверяет JSON/UID, непустые
-PromQL/LogQL/TraceQL targets и каждый PromQL metric selector по явному allowlist всех 13 dashboard. `make smoke`
+PromQL/LogQL/TraceQL targets и каждый PromQL metric selector по явному allowlist всех 14 dashboard. Recording rule
+`dlt:business_completion_ratio:5m` фиксирует alert/dashboard window в пять минут. Synthetic Mimir series `ALERTS`
+существует только для pending/firing alert instances и имеет labels `alertname`, `alertstate`, `severity`,
+`component`, `category`; полный список inactive rules берётся из Grafana Alerting/alertlist, а не из `ALERTS`.
+`make smoke`
 затем проверяет, что live Mimir/Loki/Tempo принимают каждый запрос, сверяет exact обязательные metric names на
 источниках, доказывает свежие counter deltas на одном событии и связывает его structured log, exemplar из Tempo
 span-metrics histogram и тот же Tempo trace. Пустой range result допустим для динамической метрики до события, но

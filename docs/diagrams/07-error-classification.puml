@@ -1,9 +1,9 @@
 @startuml
 title 07 — Error classification is routing policy
 skinparam monochrome true
-rectangle Failure
-diamond Classify
-queue Retry
+rectangle "Failure" as Failure
+rectangle "Classify" as Classify
+queue "Retry" as Retry
 queue "Technical DLT" as TD
 queue "Business rejection" as BR
 queue "Reconciliation incident" as RI

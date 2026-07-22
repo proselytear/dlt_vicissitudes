@@ -16,7 +16,7 @@ datasources:
       manageAlerts: true
       exemplarTraceIdDestinations:
         - datasourceUid: tempo
-          name: trace_id
+          name: traceID
 
   - name: Loki
     uid: loki

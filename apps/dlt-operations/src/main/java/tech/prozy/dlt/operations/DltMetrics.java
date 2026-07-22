@@ -25,12 +25,15 @@ public class DltMetrics {
     private final Counter replayPublished;
     private final Counter replaySuccess;
     private final Counter replayFailures;
+    private final Counter replayAuditFailures;
     private final Counter replaySkipped;
     private final Counter replayLoops;
+    private final Counter businessCompletedByReconciliation;
     private final Timer replayDuration;
     private final Timer businessRecoveryDuration;
     private final DistributionSummary headerBytes;
     private final AtomicLong unresolved = new AtomicLong();
+    private final AtomicLong businessUnresolved = new AtomicLong();
     private final AtomicLong oldestAge = new AtomicLong();
     private final AtomicLong slaBreached = new AtomicLong();
     private final AtomicLong withoutOwner = new AtomicLong();
@@ -52,13 +55,16 @@ public class DltMetrics {
         replayPublished = registry.counter("dlt.replay.published");
         replaySuccess = registry.counter("dlt.replay.success");
         replayFailures = registry.counter("dlt.replay.failures");
+        replayAuditFailures = registry.counter("dlt.replay.audit.failures");
         replaySkipped = registry.counter("dlt.replay.skipped");
         replayLoops = registry.counter("dlt.replay.loop.detected");
+        businessCompletedByReconciliation = registry.counter("business.events.completed",
+                "event_type", "ORDER_CONFIRMED", "completion_source", "provider-reconciliation");
         replayDuration = registry.timer("dlt.replay.duration");
         businessRecoveryDuration = registry.timer("business.time.to.recovery");
         Gauge.builder("dlt.unresolved.records", unresolved, AtomicLong::get)
                 .tag("owner_state", "all").register(registry);
-        Gauge.builder("business.events.unresolved", unresolved, AtomicLong::get).register(registry);
+        Gauge.builder("business.events.unresolved", businessUnresolved, AtomicLong::get).register(registry);
         Gauge.builder("dlt.unresolved.records", withoutOwner, AtomicLong::get)
                 .tag("owner_state", "unassigned").register(registry);
         Gauge.builder("dlt.oldest.unresolved.age.seconds", oldestAge, AtomicLong::get).register(registry);
@@ -68,9 +74,15 @@ public class DltMetrics {
         registerAgeBand(registry, ageFifteenToSixtyMinutes, "15m_to_60m");
         registerAgeBand(registry, ageOverSixtyMinutes, "over_60m");
         Gauge.builder("dlt.replay.readiness", replayReady, AtomicLong::get)
-                .tag("state", "ready").register(registry);
+                .tag("state", "ready")
+                .tag("policy", "safe")
+                .tag("fix_confirmed", "assumed_true")
+                .register(registry);
         Gauge.builder("dlt.replay.readiness", replayBlocked, AtomicLong::get)
-                .tag("state", "blocked").register(registry);
+                .tag("state", "blocked")
+                .tag("policy", "safe")
+                .tag("fix_confirmed", "assumed_true")
+                .register(registry);
         headerBytes = DistributionSummary.builder("dlt.header.bytes")
                 .publishPercentileHistogram()
                 .serviceLevelObjectives(512, 1_024, 2_048, 4_096, 8_192, 16_384, 32_768, 65_536)
@@ -111,6 +123,10 @@ public class DltMetrics {
         sample.stop(replayDuration);
     }
 
+    public void replayAuditFailed() {
+        replayAuditFailures.increment();
+    }
+
     public void replayDownstreamFailed() {
         replayFailures.increment();
     }
@@ -127,6 +143,7 @@ public class DltMetrics {
     }
 
     public void reconciliationConfirmed(long recoverySeconds) {
+        businessCompletedByReconciliation.increment();
         registry.counter("business.recovery.confirmed", "source", "provider-reconciliation").increment();
         businessRecoveryDuration.record(java.time.Duration.ofSeconds(Math.max(0, recoverySeconds)));
     }
@@ -154,6 +171,7 @@ public class DltMetrics {
     @Scheduled(fixedDelay = 5_000)
     public void refresh() {
         unresolved.set(repository.count("resolved_at IS NULL"));
+        businessUnresolved.set(repository.countBusinessUnresolved());
         withoutOwner.set(repository.count("resolved_at IS NULL"
                 + " AND (owner_team IS NULL OR btrim(owner_team) = '')"));
         oldestAge.set(repository.oldestAgeSeconds());

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,7 +28,7 @@ public class ProviderSimulatorService {
     private final AtomicInteger failuresRemaining = new AtomicInteger();
     private final AtomicBoolean idempotencyEnabled = new AtomicBoolean(true);
     private final CopyOnWriteArrayList<CaptureRecord> captures = new CopyOnWriteArrayList<>();
-    private final ConcurrentHashMap<String, CompletableFuture<CaptureResponse>> responsesByIdempotencyKey =
+    private final ConcurrentHashMap<String, IdempotencyReservation> responsesByIdempotencyKey =
             new ConcurrentHashMap<>();
     private final AtomicLong requests = new AtomicLong();
     private final AtomicLong duplicateCaptures = new AtomicLong();
@@ -75,10 +76,15 @@ public class ProviderSimulatorService {
     private ProviderDecision captureIdempotently(CaptureRequest request, String idempotencyKey) {
         while (true) {
             CompletableFuture<CaptureResponse> candidate = new CompletableFuture<>();
-            CompletableFuture<CaptureResponse> current =
-                    responsesByIdempotencyKey.putIfAbsent(idempotencyKey, candidate);
+            IdempotencyReservation reservation = new IdempotencyReservation(request, candidate);
+            IdempotencyReservation current = responsesByIdempotencyKey.putIfAbsent(idempotencyKey, reservation);
             if (current != null) {
-                CaptureResponse previous = current.join();
+                if (!sameCapture(current.request(), request)) {
+                    failureMetric.increment();
+                    return ProviderDecision.failure(HttpStatus.CONFLICT,
+                            "idempotency key was already used for a different capture request", false);
+                }
+                CaptureResponse previous = current.response().join();
                 if (previous == null) {
                     // The prior flight failed before committing a side effect. Its reservation was removed,
                     // so this request may become the next flight instead of caching a transient failure.
@@ -96,16 +102,23 @@ public class ProviderSimulatorService {
                     // concurrent and later retries observe the already committed capture as a success.
                     candidate.complete(execution.committedResponse());
                 } else {
-                    responsesByIdempotencyKey.remove(idempotencyKey, candidate);
+                    responsesByIdempotencyKey.remove(idempotencyKey, reservation);
                     candidate.complete(null);
                 }
                 return execution.decision();
             } catch (RuntimeException failure) {
-                responsesByIdempotencyKey.remove(idempotencyKey, candidate);
+                responsesByIdempotencyKey.remove(idempotencyKey, reservation);
                 candidate.complete(null);
                 throw failure;
             }
         }
+    }
+
+    private boolean sameCapture(CaptureRequest first, CaptureRequest second) {
+        return Objects.equals(first.eventId(), second.eventId())
+                && Objects.equals(first.orderId(), second.orderId())
+                && first.amount().compareTo(second.amount()) == 0
+                && Objects.equals(first.currency(), second.currency());
     }
 
     private CaptureResponse asIdempotencyHit(CaptureResponse previous) {
@@ -246,5 +259,11 @@ public class ProviderSimulatorService {
         static CaptureExecution failure(ProviderDecision decision) {
             return new CaptureExecution(decision, null);
         }
+    }
+
+    private record IdempotencyReservation(
+            CaptureRequest request,
+            CompletableFuture<CaptureResponse> response
+    ) {
     }
 }

@@ -49,7 +49,7 @@ class ReplayEligibilityTest {
         when(objectMapper.readValue(any(byte[].class), eq(OrderConfirmedEvent.class))).thenReturn(event);
         when(repository.lineageReplayAttempts(INCIDENT_ID)).thenReturn(0);
         when(repository.inboxReplayBlocker(EVENT_ID)).thenReturn(Optional.empty());
-        when(repository.isEventProcessed(EVENT_ID)).thenReturn(false);
+        when(repository.isEventProcessed(EVENT_ID, ORDER_ID, "payload-fingerprint")).thenReturn(false);
         when(repository.paymentReplayBlocker(event)).thenReturn(Optional.empty());
         when(provider.idempotencyEnabled()).thenReturn(true);
     }
@@ -118,6 +118,7 @@ class ReplayEligibilityTest {
                 EVENT_ID,
                 ORDER_ID,
                 "ORDER_CONFIRMED",
+                "order-key",
                 "order-events",
                 0,
                 42L,
@@ -129,6 +130,7 @@ class ReplayEligibilityTest {
                 "ExampleException: failure",
                 category,
                 "payload".getBytes(),
+                "payload-fingerprint",
                 firstFailure,
                 firstFailure,
                 "order-producer",
@@ -146,6 +148,7 @@ class ReplayEligibilityTest {
                 replayStatus,
                 replayAttempts,
                 replayLockedUntil,
+                null,
                 null,
                 null);
     }

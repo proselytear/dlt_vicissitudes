@@ -5,6 +5,7 @@ server:
   log_level: info
 
 distributor:
+  max_attribute_bytes: 8192
   receivers:
     otlp:
       protocols:

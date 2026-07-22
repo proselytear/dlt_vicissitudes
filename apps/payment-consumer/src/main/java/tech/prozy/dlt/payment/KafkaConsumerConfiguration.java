@@ -18,6 +18,7 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.MicrometerConsumerListener;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.RetryListener;
@@ -34,6 +35,8 @@ import org.springframework.util.backoff.FixedBackOff;
 import org.springframework.util.backoff.BackOff;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.dao.CannotAcquireLockException;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.tracing.Tracer;
@@ -62,7 +65,8 @@ public class KafkaConsumerConfiguration {
     }
 
     @Bean
-    ConsumerFactory<String, OrderConfirmedEvent> paymentConsumerFactory(KafkaProperties properties) {
+    ConsumerFactory<String, OrderConfirmedEvent> paymentConsumerFactory(KafkaProperties properties,
+                                                                         MeterRegistry meterRegistry) {
         Map<String, Object> consumerProperties = properties.buildConsumerProperties();
         consumerProperties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         consumerProperties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
@@ -71,8 +75,10 @@ public class KafkaConsumerConfiguration {
         JacksonJsonDeserializer<OrderConfirmedEvent> delegate =
                 new JacksonJsonDeserializer<>(OrderConfirmedEvent.class, false);
         delegate.addTrustedPackages("tech.prozy.dlt.contracts");
-        return new DefaultKafkaConsumerFactory<>(consumerProperties, new StringDeserializer(),
-                new ErrorHandlingDeserializer<>(delegate));
+        DefaultKafkaConsumerFactory<String, OrderConfirmedEvent> factory = new DefaultKafkaConsumerFactory<>(
+                consumerProperties, new StringDeserializer(), new ErrorHandlingDeserializer<>(delegate));
+        factory.addListener(new MicrometerConsumerListener<>(meterRegistry));
+        return factory;
     }
 
     @Bean
@@ -107,6 +113,7 @@ public class KafkaConsumerConfiguration {
                             .lowCardinalityKeyValue("outcome", "success")
                             .observe(() -> {
                                 metrics.dltPublished(category);
+                                metrics.terminalRecovery(record, category);
                                 if (isDeserializationDlt(record)) {
                                     if (headerValue(record, DltHeaders.ERROR_CATEGORY) == null) {
                                         metrics.deserializationFailure();
@@ -196,7 +203,7 @@ public class KafkaConsumerConfiguration {
         if (demo.stage() == 0) {
             backOff = new FixedBackOff(0, 0);
         } else {
-            int maxRetries = demo.stage() == 3 ? 8 : demo.blockingRetries();
+            int maxRetries = demo.blockingRetries();
             ExponentialBackOffWithMaxRetries exponential =
                     new ExponentialBackOffWithMaxRetries(maxRetries);
             exponential.setInitialInterval(demo.stage() == 3 ? 500 : 250);
@@ -208,7 +215,11 @@ public class KafkaConsumerConfiguration {
         handler.defaultFalse(true);
         handler.addRetryableExceptions(ProviderTimeoutException.class,
                 ProviderServiceUnavailableException.class, ProviderRateLimitException.class,
-                TransientDataAccessException.class, CannotGetJdbcConnectionException.class);
+                TransientDataAccessException.class, CannotGetJdbcConnectionException.class,
+                CannotAcquireLockException.class);
+        handler.setBackOffFunction((record, failure) -> contains(failure, CannotAcquireLockException.class)
+                ? new FixedBackOff(1_000L, 6L)
+                : null);
         if (demo.stage() == 2 || demo.stage() == 3) {
             handler.addRetryableExceptions(NegativeAmountException.class);
         }
@@ -225,9 +236,7 @@ public class KafkaConsumerConfiguration {
             @Override
             public void recovered(org.apache.kafka.clients.consumer.ConsumerRecord<?, ?> record,
                                   Exception failure) {
-                ErrorCategory category = categoryFor(failure, classifier, demo);
-                metrics.retryExhausted(category);
-                metrics.retryFinished(record);
+                metrics.deliveryRecovered(record);
             }
         });
         return handler;

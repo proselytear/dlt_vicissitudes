@@ -34,8 +34,7 @@ WORKDIR /app
 
 COPY --from=builder --chown=10001:10001 /workspace/application.jar ./application.jar
 
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -Dfile.encoding=UTF-8" \
-    SERVER_PORT=8083 \
+ENV SERVER_PORT=8083 \
     SERVER_SHUTDOWN=graceful \
     SPRING_OUTPUT_ANSI_ENABLED=never
 
@@ -49,4 +48,4 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=6 \
 
 STOPSIGNAL SIGTERM
 
-ENTRYPOINT ["java", "-jar", "/app/application.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-Dfile.encoding=UTF-8", "-jar", "/app/application.jar"]

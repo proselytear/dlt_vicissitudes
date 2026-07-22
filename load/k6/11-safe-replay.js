@@ -1,4 +1,4 @@
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 import { scenarioOptions } from './lib/config.js';
 import {
     configureProvider,
@@ -6,6 +6,7 @@ import {
     confirmOrder,
     dryRunIncident,
     prepareDemo,
+    providerState,
     replayIncident,
     waitForDltSummary,
     waitForIncident,
@@ -53,10 +54,9 @@ export default function () {
         50,
     );
     const repeatedReplay = replayIncident(incident.incidentId, true);
-    const providerAfterRepeatedReplay = waitForProvider(
-        (state) => state.captures === 1,
-        'repeated controlled replay creates no second side effect',
-    );
+    const requestsBeforeRepeatedReplay = providerAfterIdempotentRepeat.requests;
+    sleep(1);
+    const providerAfterRepeatedReplay = providerState();
 
     check(dryRun, {
         'dry-run declares event ready': (result) => result.status === 'READY',
@@ -91,6 +91,8 @@ export default function () {
     check(providerAfterRepeatedReplay, {
         'repeated replay leaves one provider capture': (state) => state.captures === 1,
         'provider still reports no duplicate': (state) => state.duplicateCaptures === 0,
+        'blocked repeated replay causes no provider request': (state) =>
+            state.requests === requestsBeforeRepeatedReplay,
     });
 }
 
